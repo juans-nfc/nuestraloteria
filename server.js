@@ -55,7 +55,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
   const online = (r, id) => [...(io.sockets.adapter.rooms.get(r.code) || [])].some(s => io.sockets.sockets.get(s)?.data.player?.id === id);
   const tvs = r => [...(io.sockets.adapter.rooms.get(r.code) || [])].filter(s => io.sockets.sockets.get(s)?.data.tv).length;
   const view = r => ({
-    code: r.code, status: r.status, speed: r.speed, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
+    code: r.code, status: r.status, speed: r.speed, verse: !!r.verse, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
     left: r.nextAt ? Math.max(0, r.nextAt - Date.now()) : 0, tvs: tvs(r), end: r.end,
     players: r.players.map(p => ({ id: p.id, name: p.name, tabla: p.tabla, on: online(r, p.id), marks: p.marks.filter(Boolean).length, need: missing(p.marks, r.rule) }))
   });
@@ -231,7 +231,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       if (!int(d.speed, SPEEDS.length) || !int(d.rule, RULES.length)) say('Revisa las opciones.', "Check the options.");
       if (limited('room:' + s.data.player.id, 20)) say('Ya creaste muchas salas. Espera unos minutos.', "You've created a lot of rooms. Wait a few minutes.");
       let code; do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], end: null, updated: Date.now() };
+      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, verse: d.verse === true, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], end: null, updated: Date.now() };
       rooms.set(code, r); enter(r); push(r);
       return { code, me: mine(r, s.data.player.id) };
     });
@@ -260,6 +260,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       if (r.status !== 'lobby') say('Las reglas se cambian antes de empezar.', "Rules can only change before the game starts.");
       if (int(d.speed, SPEEDS.length)) r.speed = d.speed;
       if (int(d.rule, RULES.length)) r.rule = d.rule;
+      if (typeof d.verse === 'boolean') r.verse = d.verse;
       push(r);
     }, H);
     on('seat', (d, r) => {

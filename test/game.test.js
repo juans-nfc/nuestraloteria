@@ -166,6 +166,7 @@ test('tablas are different and the first one to complete is alone, also with lat
 test('countdown before the first card, and shuffling starts over with clean tablas', async t => {
   const { app, join, stop } = await boot({ unit: 1000, countMs: 200, mixMs: 80, lastMs: 60000 }); t.after(stop);
   const a = await join('Ana'), b = await join('Beto'), { code } = await a.ask('create', { speed: 3, rule: 3 }); await b.ask('join', { code });
+  assert.equal(a.room.verse, false); await a.ask('settings', { verse: true }); await wait(10); assert.equal(b.room.verse, true); assert.equal(b.room.rule, 3);
   let mixed = 0; b.on('shuffled', () => mixed++);
   await a.ask('shuffle'); assert.equal(b.room.status, 'lobby');
   assert.ok((await b.ask('shuffle')).error, 'only the host or the TV');

@@ -57,7 +57,7 @@ The cards are called with recordings made by Edge TTS: Jorge and Dalia in Spanis
 docker compose run --rm voces
 ```
 
-They are kept in the data volume, so updates don't lose them. Run it again after changing a card's name or riddle, or if some failed: it only makes what is missing. Without recordings the app uses each device's own voice, which also says the winner's name. Edge TTS is an unofficial way to use Microsoft's service and may stop working; recordings already made keep playing.
+They are kept in the data volume, so updates don't lose them. Run it again after changing a card's name or riddle, or if some failed: it only makes what is missing. Names and verses are separate recordings, so the host can choose which one comes first. Without recordings the app uses each device's own voice, which also says the winner's name. Edge TTS is an unofficial way to use Microsoft's service and may stop working; recordings already made keep playing.
 
 ## Update
 

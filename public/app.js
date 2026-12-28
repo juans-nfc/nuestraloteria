@@ -104,6 +104,8 @@ const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).k
 const MINI = [[4, 5, 6, 7], [0, 3, 12, 15], [0, 3, 12, 15, 4, 5, 6, 7], [...Array(16).keys()]];
 const rulesHtml = (sel, dis) => `<fieldset class="rules"${dis ? ' disabled' : ''}><legend>${t("Se gana con", "Win with")}</legend>${RN().map((n, i) => `<label><input type="radio" name="rule" value="${i}"${i === sel ? ' checked' : ''}>${mini(MINI[i])}<span>${n}<br><small>${WIN_POINTS[i]} ${t('puntos', 'points')}</small></span></label>`).join('')}</fieldset>`;
 const speedHtml = sel => `<label>${t('Enseñar cada carta', 'Show each card')}<select id="speed">${SPEEDS.map((s, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${s} ${t('segundos', 'seconds')}</option>`).join('')}</select></label>`;
+// What the caller says first
+const orderHtml = v => `<label>${t('Al cantar', 'Calling order')}<select id="verse"><option value="0">${t('Carta y verso', 'Card, verse')}</option><option value="1"${v ? ' selected' : ''}>${t('Verso y carta', 'Verse, card')}</option></select></label>`;
 const rule = () => +(document.querySelector('[name=rule]:checked')?.value ?? 0);
 const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
@@ -145,7 +147,7 @@ const showHome = async () => {
   mode = 'home'; room = seat = null; history.replaceState(null, '', '/');
   app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)} <span id="rec"></span></span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
   <form class="panel" data-f="join"><h2>${t("Entrar a un juego", "Join a game")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
-  <form class="panel" data-f="create"><h2>${t('Empezar un juego', 'Start a game')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}</div>
+  <form class="panel" data-f="create"><h2>${t('Empezar un juego', 'Start a game')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}${orderHtml(store.get('verse') === '1')}</div>
   <button class="wide mt">${t('Empezar', 'Start')}</button></form>
   <p class="mt"><a class="btn q wide" href="/tablas.pdf" target="_blank">${t("Tablas para imprimir", "Printable tablas")}</a></p></main>`;
   run(async () => { const { wins, games } = await ask('stats'); if ($('#rec')) { $('#rec').textContent = `(${wins}/${games})`; $('#rec').title = t(`${wins} ganados de ${games} jugados`, `${wins} won of ${games} played`); } });
@@ -173,7 +175,9 @@ const nowPlaying = () => {
   $('#past').innerHTML = room.called.slice(Math.max(0, k - 6), Math.max(0, k - 1)).reverse().map(svg).join('');
   if (k) callCard(k, x);
 };
-const callCard = (k, x) => { if (spoken >= 0 && k > spoken && room.status !== 'ended') say(room.speed ? ['n' + x, 'r' + x] : ['n' + x], card(x).name + (room.speed ? '. ' + card(x).line : '')); spoken = k; };
+// At the fastest speed there is only time for the name
+const sayCard = x => { const { name, line } = card(x); if (!room.speed) say(['n' + x], name); else if (room.verse) say(['r' + x, 'n' + x], line + ' ' + name); else say(['n' + x, 'r' + x], name + '. ' + line); };
+const callCard = (k, x) => { if (spoken >= 0 && k > spoken && room.status !== 'ended') sayCard(x); spoken = k; };
 const paintRoom = () => {
   if (mode !== 'room' || !$('#lobby')) roomShell();
   const host = room.host === me.id, st = room.status, live = st !== 'lobby' && st !== 'ended', hostOn = room.players.find(p => p.id === room.host)?.on;
@@ -291,7 +295,7 @@ const A = {
     document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
   },
   setup: () => {
-    dlg.innerHTML = `<h2>${t('Reglas del juego', 'Game rules')}</h2>${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="close">${t('Listo', 'Done')}</button>`;
+    dlg.innerHTML = `<h2>${t('Reglas del juego', 'Game rules')}</h2>${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}${orderHtml(room.verse)}</div><button class="wide mt" data-a="close">${t('Listo', 'Done')}</button>`;
     dlg.showModal();
   },
   invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2><div id="dqr">${qrImg()}</div>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); needQr(() => { if ($('#dqr')) $('#dqr').innerHTML = qrImg(); }); },
@@ -322,7 +326,7 @@ const A = {
 const F = {
   login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
   join: async () => enterRoom(await ask('join', { code: $('#code').value })),
-  create: async () => { const o = { rule: rule(), speed: +$('#speed').value }; store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
+  create: async () => { const o = { rule: rule(), speed: +$('#speed').value, verse: $('#verse').value === '1' }; store.set('verse', o.verse ? '1' : '0'); store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(['hi'], t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b)); });
@@ -339,7 +343,7 @@ document.addEventListener('keydown', e => {
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.f; if (f) run(F[f]); });
 document.addEventListener('change', e => {
   if (mode !== 'room') return;
-  if (e.target.name === 'rule' || e.target.id === 'speed') run(() => ask('settings', { rule: rule(), speed: +$('#speed').value }));
+  if (e.target.name === 'rule' || ['speed', 'verse'].includes(e.target.id)) run(() => ask('settings', { rule: rule(), speed: +$('#speed').value, verse: $('#verse').value === '1' }));
 });
 
 loadClips();
