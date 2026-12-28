@@ -86,3 +86,20 @@ test('sign-in: PIN, access key, language and restart', async () => {
   const r2 = await fetch(x.url + '/%2e%2e%2fserver.js'); assert.equal(r2.status, 404);
   await x.stop();
 });
+
+test('the TV can start, pause, resume, advance and replay, but not award or change rules', async () => {
+  const { join, stop } = await boot({ unit: 1000 });
+  const a = await join('Ana'), b = await join('Beto'), tv = await join(), other = await join();
+  const { code } = await a.ask('create', { speed: 3, rule: 0 }); await b.ask('join', { code });
+  assert.ok((await tv.ask('start')).error, 'not before opening the room');
+  await tv.ask('watch', { code });
+  assert.ok((await tv.ask('start')).ok); assert.equal(a.room.k, 1);
+  await tv.ask('pause'); assert.equal(a.room.status, 'paused');
+  await tv.ask('next'); assert.equal(a.room.k, 2); assert.equal(a.room.status, 'paused');
+  await tv.ask('go'); assert.equal(a.room.status, 'playing');
+  await tv.ask('again'); assert.equal(a.room.status, 'playing', 'cannot wipe a running game');
+  for (const [ev, d] of [['award', { name: 'Beto' }], ['settings', { rule: 3 }], ['stop', {}], ['chat', { text: 'x' }]]) assert.ok((await tv.ask(ev, d)).error, ev);
+  assert.ok((await other.ask('pause')).error); assert.ok((await b.ask('pause')).error);
+  await a.ask('stop'); await tv.ask('again'); assert.equal(a.room.status, 'lobby'); assert.equal(a.room.players.length, 2);
+  await stop();
+});

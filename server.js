@@ -124,14 +124,16 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
     s.data.lang = s.handshake.auth?.lang === 'en' ? 'en' : 'es';
     const say = (es, en) => { const e = new Error(s.data.lang === 'en' ? en : es); e.user = true; throw e; };
     // Every event answers {ok, ...} or {error}.
-    const on = (ev, f, { auth = true, host = false } = {}) => s.on(ev, (d, cb) => {
+    const on = (ev, f, { auth = true, host = false, tv = false } = {}) => s.on(ev, (d, cb) => {
       if (typeof d === 'function') [d, cb] = [{}, d];
       const done = typeof cb === 'function' ? cb : () => {};
       try {
-        if (auth && !s.data.player) say('Primero entra con tu nombre.', "Sign in with your name first.");
+        // The TV screen has no player, but it may run the game it is showing.
+        const byTv = tv && s.data.tv && !!room();
+        if (auth && !byTv && !s.data.player) say('Primero entra con tu nombre.', "Sign in with your name first.");
         const r = room();
         if (host && !r) say('Esa sala ya no existe.', "That room no longer exists.");
-        if (host && r.host !== s.data.player.id) say('Solo quien organiza puede hacer eso.', "Only the host can do that.");
+        if (host && !byTv && r.host !== s.data.player.id) say('Solo quien organiza puede hacer eso.', "Only the host can do that.");
         done({ ok: true, ...(f(d && typeof d === 'object' ? d : {}, r) || {}) });
       } catch (e) {
         if (!e.user) console.error(ev, e);
@@ -206,7 +208,7 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
     on('leave', () => leave(true));
 
     // ---- organizer ----
-    const H = { host: true };
+    const H = { host: true }, HT = { host: true, tv: true };
     on('settings', (d, r) => {
       if (r.status !== 'lobby') say('Las reglas se cambian antes de empezar.', "Rules can only change before the game starts.");
       if (int(d.speed, SPEEDS.length)) r.speed = d.speed;
@@ -219,16 +221,16 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
       r.players = d.play ? (r.players.some(p => p.id === id) ? r.players : [...r.players, seat(s.data.player)]) : r.players.filter(p => p.id !== id);
       push(r); return { me: mine(r, id) };
     }, H);
-    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); draw(r); }, H);
-    on('pause', (d, r) => { if (r.status !== 'playing') return; clear(r); r.status = 'paused'; push(r); }, H);
-    on('go', (d, r) => { if (r.status !== 'paused') return; draw(r); }, H);
+    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); draw(r); }, HT);
+    on('pause', (d, r) => { if (r.status !== 'playing') return; clear(r); r.status = 'paused'; push(r); }, HT);
+    on('go', (d, r) => { if (r.status !== 'paused') return; draw(r); }, HT);
     on('next', (d, r) => {
       if (!['playing', 'paused'].includes(r.status) || r.k >= DECK) return;
       const paused = r.status === 'paused'; draw(r);
       if (paused) { clear(r); r.status = 'paused'; push(r); }
-    }, H);
+    }, HT);
     on('stop', (d, r) => { if (['playing', 'paused'].includes(r.status)) finish(r, []); }, H);
-    on('again', (d, r) => reset(r), H);
+    on('again', (d, r) => { if (!s.data.tv || r.status === 'ended') reset(r); }, HT);
     on('check', (d, r) => {
       if (!int(d.tabla, 10000)) say('Escribe el número de la tabla.', "Enter the tabla number.");
       return { at: wonAt(d.tabla, r.deck.slice(0, r.k), r.rule) };

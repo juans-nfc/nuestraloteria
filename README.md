@@ -35,7 +35,7 @@ It needs its own hostname. It does not run under a path such as `/loteria`.
 |---|---|
 | `/` | Sign in, create or join a room, points, history |
 | `/j/CODE` | Invitation link |
-| `/tv` or `/tv/CODE` | TV screen, no sign-in |
+| `/tv` or `/tv/CODE` | TV screen, no sign-in. Can start, pause, skip ahead and replay |
 | `/tablas.pdf` | 20 printable tablas |
 
 ## Points

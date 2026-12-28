@@ -164,7 +164,7 @@ const showTvStart = () => {
 };
 let qr = '', qrFor = '', bubT;
 const paintTv = () => {
-  if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${langBtn()}</header><div class="stage" id="stage"></div></div><div id="bub" class="bub" hidden></div><div id="tw"></div>`; lastChat = room.chat.at(-1)?.n || 0; spoken = room.k; shownK = -1; }
+  if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${langBtn()}</header><div class="stage" id="stage"></div><div class="bar" id="bar"></div></div><div id="bub" class="bub" hidden></div><div id="tw"></div>`; lastChat = room.chat.at(-1)?.n || 0; spoken = room.k; shownK = -1; }
   $('#voz').textContent = t('Voz: ', 'Voice: ') + (speaks() ? t('sí', 'on') : t('no', 'off'));
   const st = room.status, k = room.k, x = room.called[k - 1];
   period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
@@ -178,12 +178,21 @@ const paintTv = () => {
     $('#tvr').textContent = st === 'claim' ? names(room.claims) + t(' cantó ¡Lotería!', ' called ¡Lotería!') : st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
   }
+  const bar = $('#bar'), key = st + lang;
+  if (bar.dataset.k !== key) {
+    bar.dataset.k = key;
+    bar.innerHTML = st === 'lobby' ? `<button data-a="start">${t('Empezar', 'Start')}</button>`
+      : st === 'playing' ? `<button data-a="pause">${t('Pausa', 'Pause')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button>`
+      : st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button>` : '';
+    bar.querySelector('button')?.focus({ preventScroll: true });
+  }
   const m = room.chat.at(-1);
   if (m && m.n > lastChat) { lastChat = m.n; $('#bub').textContent = `${m.name}: ${m.text}`; $('#bub').hidden = false; clearTimeout(bubT); bubT = setTimeout(() => $('#bub').hidden = true, 8000); }
   if (st === 'ended' && room.end) {
     if (!shownEnd) {
       shownEnd = room.end; const w = room.end.winners, col = ['#e2186c', '#19a89d', '#1668b0', '#23935a', '#f3722c'];
-      $('#tw').innerHTML = `<div class="tvwin">${w.length ? [...Array(40).keys()].map(i => `<i class="cf" style="left:${i * 2.5}%;background:${col[i % 5]};animation-duration:${3 + i * 7 % 5 * .6}s;animation-delay:-${i * 13 % 40 / 8}s"></i>`).join('') : ''}<h1>${w.length ? '¡Lotería!' : t('Nadie ganó', 'Nobody won')}</h1><div class="d">${esc(names(w))}</div>${w.length && room.end.scored ? `<p>+${w[0].points} ${t('puntos', 'points')}</p>` : ''}<p id="top"></p></div>`;
+      $('#tw').innerHTML = `<div class="tvwin">${w.length ? [...Array(40).keys()].map(i => `<i class="cf" style="left:${i * 2.5}%;background:${col[i % 5]};animation-duration:${3 + i * 7 % 5 * .6}s;animation-delay:-${i * 13 % 40 / 8}s"></i>`).join('') : ''}<h1>${w.length ? '¡Lotería!' : t('Nadie ganó', 'Nobody won')}</h1><div class="d">${esc(names(w))}</div>${w.length && room.end.scored ? `<p>+${w[0].points} ${t('puntos', 'points')}</p>` : ''}<p id="top"></p><button data-a="again">${t('Otra ronda', 'Another round')}</button></div>`;
+      $('#tw button').focus({ preventScroll: true });
       if (w.length) say(t('¡Lotería! Ganó ', '¡Lotería! The winner is ') + names(w));
       run(async () => { const { rows } = await ask('board', { month: true }); if ($('#top') && rows.length) $('#top').textContent = t("Este mes: ", "This month: ") + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} ${r.points}`).join('   '); });
     }
@@ -231,6 +240,16 @@ const F = {
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b)); });
+// TV remotes and keyboards: arrows move between buttons, OK presses, play/pause works directly.
+document.addEventListener('keydown', e => {
+  if (mode !== 'tv' || !room) return;
+  const b = [...document.querySelectorAll(room.status === 'ended' ? '#tw button' : '#bar button, .tv header button')], i = b.indexOf(document.activeElement);
+  const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (step && b.length) { e.preventDefault(); b[(i + step + b.length) % b.length].focus(); }
+  else if (['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(e.key) || (e.key === ' ' && i < 0)) {
+    e.preventDefault(); const a = { lobby: 'start', playing: 'pause', paused: 'go', ended: 'again' }[room.status]; if (a) run(() => A[a]());
+  }
+});
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.f; if (f) run(F[f]); });
 document.addEventListener('change', e => {
   if (mode !== 'room') return;
