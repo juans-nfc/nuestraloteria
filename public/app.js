@@ -103,7 +103,7 @@ setInterval(overlay, 60);
 const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).keys()].map(i => `<rect x="${i % 4 * 10 + 1}" y="${(i >> 2) * 10 + 1}" width="8" height="8" rx="2" fill="${h.includes(i) ? '#d7263d' : '#c9b3a0'}"/>`).join('')}</svg>`;
 const MINI = [[4, 5, 6, 7], [0, 3, 12, 15], [0, 3, 12, 15, 4, 5, 6, 7], [...Array(16).keys()]];
 const rulesHtml = (sel, dis) => `<fieldset class="rules"${dis ? ' disabled' : ''}><legend>${t("Se gana con", "Win with")}</legend>${RN().map((n, i) => `<label><input type="radio" name="rule" value="${i}"${i === sel ? ' checked' : ''}>${mini(MINI[i])}<span>${n}<br><small>${WIN_POINTS[i]} ${t('puntos', 'points')}</small></span></label>`).join('')}</fieldset>`;
-const speedHtml = sel => `<label>${t("Cada carta", "Each card")}<select id="speed">${SPEEDS.map((s, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${s} ${t('segundos', 'seconds')}</option>`).join('')}</select></label>`;
+const speedHtml = sel => `<label>${t('Enseñar cada carta', 'Show each card')}<select id="speed">${SPEEDS.map((s, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${s} ${t('segundos', 'seconds')}</option>`).join('')}</select></label>`;
 const rule = () => +(app.querySelector('[name=rule]:checked')?.value ?? 0);
 const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
@@ -141,7 +141,7 @@ const showLogin = () => {
 const showHome = async () => {
   mode = 'home'; room = seat = null; history.replaceState(null, '', '/');
   app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)} <span id="rec"></span></span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
-  <form class="panel" data-f="join"><h2>${t("Entrar a una sala", "Join a room")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
+  <form class="panel" data-f="join"><h2>${t("Entrar a un juego", "Join a game")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
   <form class="panel" data-f="create"><h2>${t('Empezar un juego', 'Start a game')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}</div>
   <button class="wide mt">${t('Empezar', 'Start')}</button></form>
   <p class="mt"><a class="btn q wide" href="/tablas.pdf" target="_blank">${t("Tablas para imprimir", "Printable tablas")}</a></p></main>`;
