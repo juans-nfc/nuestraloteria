@@ -6,7 +6,7 @@ export const MARKERS = {
   penny: ['Penny', 'Penny', coin('#a8552b', '#c9713d', '#5a2510', '1¢'), true],
   nickel: ['Nickel', 'Nickel', coin('#8f959c', '#c3c8cd', '#3d434a', '5¢'), true],
   dime: ['Dime', 'Dime', `<g transform="translate(9 9) scale(.82)">${coin('#a9b0b7', '#dfe3e7', '#4a5159', '10¢', true)}</g>`, true],
-  peso: ['Peso', 'Peso', coin('#d9a520', '#d5dade', '#4a3a08', '$10'), true],
+  peso: ['Peso', 'Peso', coin('#c3c8cd', '#e0b13a', '#4a3a08', '$1'), true],
   x: ['X roja', 'Red X', '<path d="M20 20L80 80M80 20L20 80" stroke="#fff6e0" stroke-width="27" stroke-linecap="round"/><path d="M20 20L80 80M80 20L20 80" stroke="#d7263d" stroke-width="17" stroke-linecap="round"/>', false],
   check: ['Palomita verde', 'Green check', '<path d="M16 54L40 78L84 24" fill="none" stroke="#fff6e0" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 54L40 78L84 24" fill="none" stroke="#1fa35c" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>', false]
 };
