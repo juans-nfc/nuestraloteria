@@ -152,12 +152,12 @@ const showHome = async () => {
 const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
 const roomShell = () => {
   mode = 'room';
-  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
+  app.innerHTML = `<main class="room"><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
   <div id="lobby"></div><div id="host2"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
   <div class="info"><p><span id="tn"></span><span id="rl"></span></p><div id="ctl"></div><button class="q ic" data-a="markers" id="mk"></button></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
-  <div id="fit"><div id="tabla"></div></div>
+  <div id="fit"><div id="board"><div id="tabla"></div><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside></div></div>
   <div class="acts"><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button></div></div>
 </div></main>`;
 };
@@ -207,7 +207,7 @@ const paintRoom = () => {
     ['stop', t('Terminar sin ganador', 'End with no winner'), '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>']
   ].map(([a, n, d]) => `<button class="${a === 'go' ? '' : 'q '}ic" data-a="${a}" aria-label="${n}" title="${n}">${icon(d)}</button>`).join('') : '');
   set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
-  const race = live && room.players.length ? raceHtml(60) : '';
+  const race = st !== 'lobby' && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race);
   set($('#race'), race); set($('#strip'), race);
   if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
