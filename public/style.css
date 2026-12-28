@@ -52,7 +52,7 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .stage .race{margin-top:2.5vmin;grid-template-columns:repeat(2,minmax(0,1fr));font-size:clamp(14px,1.6vmax,26px)}.stage .race span{font-size:clamp(13px,1.3vmax,21px)}
 /* During a game everything needed to play fits one screen; controls and messages are below */
 .play.one{height:calc(100dvh - 16px);min-height:470px;display:flex;flex-direction:column;gap:6px}
-.one>*{margin-top:0;margin-bottom:0;flex:none}.one #lobby{display:none}.one .top button{min-height:44px;padding:0 10px}
+.one>*{margin-top:0;margin-bottom:0;flex:none}.one #lobby:empty,.one #host2:empty{display:none}.one .top button{min-height:44px;padding:0 10px}
 .one #now{grid-template-columns:62px minmax(0,1fr);gap:10px;padding:7px 10px 7px 7px;border-radius:12px}.one #now>div:last-child{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}.one .prog{grid-column:1/-1;margin-bottom:4px;height:5px}.one #nm{font-size:19px}.one #rid{grid-column:1/-1;font-size:14px;line-height:1.2;margin:2px 0 0;min-height:2.4em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.one #past{grid-column:2;grid-row:2;gap:3px}.one #past svg{width:25px}.one #past svg:nth-child(n+5){display:none}
 .one .strip{margin:0 -8px;padding:0 8px;gap:6px}.one .strip:empty{display:none}.one .strip li{display:flex;gap:6px;align-items:center;padding:4px 10px;border-radius:9px;font-size:14px}.one .strip span{font-size:13px}
 .one .info{font-size:13px;line-height:1.2}
@@ -71,3 +71,7 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 @media(max-width:640px){.room .top{gap:5px}.room .top .w{display:none}.room .top .n{display:block}.room .top .q{flex:none;min-width:44px;padding:0 6px}.room .top .code2{gap:6px;font-size:20px;letter-spacing:.02em}.room .top .code2 svg{width:18px}}
 @media(max-width:350px){#inv{display:none}}
 #rec{white-space:nowrap;color:var(--y)}
+.lob{margin:0;padding:10px;display:grid;gap:10px;border-radius:12px}.lob .line{display:flex;gap:8px;align-items:center}.lob .line+.line{border-top:1px solid var(--line);padding-top:10px}.lob .line button{flex:none;min-height:44px;font-size:14px;padding:0 12px}.lob p{flex:1;margin:0;font-size:14px;line-height:1.25}.lob p b{font-size:16px}.lob .line>svg{width:36px;flex:none}
+.lob .who{flex:1;flex-wrap:nowrap;overflow-x:auto}.lob .who span{flex:none;white-space:nowrap}
+.acts .grow{flex:1;font-size:16px;min-height:52px}
+@media(max-width:400px){.acts{gap:6px}.acts .q{padding:0 8px}.acts .lot{font-size:20px;padding:0 6px}.lob .line button{padding:0 9px}}

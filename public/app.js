@@ -104,7 +104,7 @@ const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).k
 const MINI = [[4, 5, 6, 7], [0, 3, 12, 15], [0, 3, 12, 15, 4, 5, 6, 7], [...Array(16).keys()]];
 const rulesHtml = (sel, dis) => `<fieldset class="rules"${dis ? ' disabled' : ''}><legend>${t("Se gana con", "Win with")}</legend>${RN().map((n, i) => `<label><input type="radio" name="rule" value="${i}"${i === sel ? ' checked' : ''}>${mini(MINI[i])}<span>${n}<br><small>${WIN_POINTS[i]} ${t('puntos', 'points')}</small></span></label>`).join('')}</fieldset>`;
 const speedHtml = sel => `<label>${t('Enseñar cada carta', 'Show each card')}<select id="speed">${SPEEDS.map((s, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${s} ${t('segundos', 'seconds')}</option>`).join('')}</select></label>`;
-const rule = () => +(app.querySelector('[name=rule]:checked')?.value ?? 0);
+const rule = () => +(document.querySelector('[name=rule]:checked')?.value ?? 0);
 const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
 
@@ -153,13 +153,12 @@ const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK =
 const roomShell = () => {
   mode = 'room';
   app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
-  <div id="lobby"></div>
+  <div id="lobby"></div><div id="host2"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
   <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="fit"><div id="tabla"></div></div>
-  <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
-  <div class="panel" id="ctl"></div>
-  <div class="panel" id="people"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div></div></div></main>`;
+  <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
+  <div class="panel" id="ctl"></div></div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const nowPlaying = () => {
@@ -177,37 +176,40 @@ const paintRoom = () => {
   if (st === 'lobby' || st === 'countdown') { spoken = 0; shownK = -1; } else if (spoken < 0) spoken = room.k;
   paintVoice();
   $('#now').hidden = st === 'lobby';
-  set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel"><h2>${t("Invita a tus amigos", "Invite your friends")}</h2>${inviteHtml()}</div>
-    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button><button type="button" class="q wide mt" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
+  set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel lob">
+    <div class="line"><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('')}</div><button data-a="invite">${t('Invitar', 'Invite')}</button></div>
+    <div class="line">${mini(MINI[room.rule])}<p><b>${RN()[room.rule]}</b><br>${host ? t(`Una carta cada ${SPEEDS[room.speed]} segundos`, `A card every ${SPEEDS[room.speed]} seconds`) : t('Esperando a que empiece', 'Waiting for the host to start')}</p>${host ? `<button class="q" data-a="setup">${t('Cambiar', 'Change')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : ''}</div></div>`);
   if (st !== 'lobby') {
     nowPlaying(); const x = room.called[room.k - 1];
     $('#nm').textContent = st === 'countdown' ? t('¡Prepárense!', 'Get ready!') : room.k ? card(x).name : t("Sin cartas", "No cards");
     $('#rid').textContent = st === 'paused' ? t("En pausa.", "Paused.") : room.k === DECK ? t("Última carta. ", "Last card. ") + card(x).line : room.k ? card(x).line : '';
   }
   // tabla
-  $('#tabla').hidden = $('#lot').hidden = !seat; $('#rl').textContent = RN()[room.rule];
+  $('#tabla').hidden = !seat; $('#rl').textContent = RN()[room.rule];
   $('#tn').textContent = seat ? 'Tabla ' + pad(seat.tabla) : t("Sin tabla", "No tabla");
   if (seat && drawn !== seat.tabla) {
     drawn = seat.tabla;
     $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}<span class="mk">${markerSvg(me.marker, i)}</span></button>`).join('');
   }
-  $('#mk').hidden = !seat; set($('#mk'), `${markerSvg(me.marker)}<span>${t('Ficha', 'Marker')}</span>`);
-  $('.play').classList.toggle('one', st !== 'lobby' && !!seat); 
+  set($('#mk'), `${markerSvg(me.marker)}<span>${t('Ficha', 'Marker')}</span>`);
+  $('.play').classList.toggle('one', !!seat); $('#inv').hidden = st === 'lobby';
   const pz = $('#pz'); pz.hidden = !(host && (st === 'playing' || st === 'paused')); pz.dataset.a = st === 'paused' ? 'go' : 'pause'; pz.textContent = st === 'paused' ? t('Seguir', 'Resume') : t('Pausa', 'Pause');
-  $('#lot').textContent = st === 'lobby' ? t("Cambiar tabla", "New tabla") : '¡Lotería!'; $('#lot').dataset.a = st === 'lobby' ? 'swap' : 'claim';
-  $('#lot').disabled = st === 'ended';
+  // The big button is always the next thing to do
+  const over = st === 'ended', [act, label] = st === 'lobby' ? ['start', t('Empezar', 'Start')] : over ? (host ? ['again', t('Otra ronda', 'Another round')] : ['result', t('Ver resultado', 'See results')]) : ['claim', '¡Lotería!'];
+  $('#lot').dataset.a = act; $('#lot').textContent = label; $('#lot').hidden = st === 'lobby' ? !host : !over && !seat;
+  const sw = $('#sw'); sw.hidden = !(st === 'lobby' && seat) && !(over && host); sw.dataset.a = over ? 'result' : 'swap'; sw.textContent = over ? t('Ver resultado', 'See results') : t('Cambiar tabla', 'New tabla');
+  sw.classList.toggle('grow', $('#lot').hidden); $('#mk').hidden = !seat || over;
   // organizer
-  $('#ctl').hidden = !(host && live) && !(st === 'ended');
-  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row">${st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button>` : `<button data-a="pause">${t('Pausa', 'Pause')}</button>`}<button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button></div>
+  $('#ctl').hidden = !(host && live);
+  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row"><button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button></div>
     <details class="mt"><summary>${t("Ganó alguien sin celular", "Someone without a phone won")}</summary><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
     <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
     <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre de quien ganó', 'Winner name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form></details>
     <button class="q wide mt" data-a="stop">${t("Terminar sin ganador", "End with no winner")}</button>`
-    : st === 'ended' ? `<h2>${t("Partida terminada", "Game over")}</h2><div class="row"><button class="q" data-a="result">${t("Ver resultado", "See results")}</button>${host ? `<button data-a="again">${t('Otra ronda', 'Another round')}</button>` : ''}</div>` : '');
-  set($('#who'), room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('') || t("Nadie con tabla todavía.", "Nobody has a tabla yet."));
-  set($('#host2'), !host && hostOn === false ? `<button class="q mt" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
+    : '');
+  set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
   const race = live && room.players.length ? raceHtml(60) : '';
-  $('main').classList.toggle('racing', !!race); $('#inroom').hidden = !!race; $('#people').hidden = !!race && (host || hostOn !== false);
+  $('main').classList.toggle('racing', !!race);
   set($('#race'), race); set($('#strip'), race);
   if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
   if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
@@ -283,6 +285,10 @@ const A = {
   marker: async b => {
     await ask('marker', { marker: b.dataset.id }); me.marker = b.dataset.id; dlg.close();
     document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
+  },
+  setup: () => {
+    dlg.innerHTML = `<h2>${t('Reglas del juego', 'Game rules')}</h2>${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="close">${t('Listo', 'Done')}</button>`;
+    dlg.showModal();
   },
   invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2><div id="dqr">${qrImg()}</div>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); needQr(() => { if ($('#dqr')) $('#dqr').innerHTML = qrImg(); }); },
   share: () => navigator.share({ text: invite() }).catch(() => {}),
