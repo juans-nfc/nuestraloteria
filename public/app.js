@@ -109,7 +109,10 @@ const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
 
 // Everyone's progress, closest to winning first
-const raceHtml = max => [...room.players].sort((a, b) => a.need - b.need || b.marks - a.marks || a.name.localeCompare(b.name)).slice(0, max)
+const ranked = () => [...room.players].sort((a, b) => a.need - b.need || b.marks - a.marks || a.name.localeCompare(b.name));
+// Phones: just the name and how many cards are missing
+const stripHtml = () => `<li class="lead">${t('Faltan', 'To go')}</li>` + ranked().map(p => `<li class="${p.need < 2 ? 'hot' : ''}${p.on ? '' : ' off'}"><b>${p.id === me?.id ? t('Tú', 'You') : esc(p.name)}</b><span>${p.need}</span></li>`).join('');
+const raceHtml = max => ranked().slice(0, max)
   .map(p => `<li class="${p.need < 2 ? 'hot' : ''}${p.on ? '' : ' off'}"><b>${esc(p.name)}${p.id === me?.id ? t(' (tú)', ' (you)') : ''}</b><span>${p.marks} ${p.marks === 1 ? t('marcada', 'marked') : t('marcadas', 'marked')}, ${p.need ? (p.need === 1 ? t('falta 1', '1 to go') : t('faltan ', '') + p.need + t('', ' to go')) : t('¡completa!', 'complete!')}</span><i><u style="width:${p.marks / 16 * 100}%"></u></i></li>`).join('');
 
 // QR code with the invitation link of the current room
@@ -209,7 +212,7 @@ const paintRoom = () => {
   set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
   const race = st !== 'lobby' && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race);
-  set($('#race'), race); set($('#strip'), race);
+  set($('#race'), race); set($('#strip'), race && stripHtml());
   if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
   if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
 };

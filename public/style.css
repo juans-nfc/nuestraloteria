@@ -83,3 +83,4 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 @media(max-width:400px){.room .top .code2{font-size:17px;gap:5px}.room .top .code2 svg{width:16px}}
 .info{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}#mk{grid-column:3;justify-self:end;margin-left:0}
 #side .race{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.one .strip{gap:5px}.one .strip li{padding:3px 4px 3px 9px;gap:6px}.one .strip b{max-width:84px;overflow:hidden;text-overflow:ellipsis}.one .strip li>span{min-width:22px;border-radius:7px;background:var(--line);color:inherit;text-align:center;font-weight:800;padding:1px 5px}.one .strip .hot>span{background:#e2186c;color:#fff}.one .strip .lead{background:none;border:0;color:#fff;font-weight:800;font-size:13px;padding:0 2px 0 0}
