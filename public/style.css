@@ -75,6 +75,7 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .lob .who{flex:1;flex-wrap:nowrap;overflow-x:auto}.lob .who span{flex:none;white-space:nowrap}
 .acts .grow{flex:1;font-size:16px;min-height:52px}
 @media(max-width:400px){.acts{gap:6px}.acts .q{padding:0 8px}.acts .lot{font-size:20px;padding:0 6px}.lob .line button{padding:0 9px}}
-#tools{display:flex;gap:6px;flex:none}#ctl{display:contents}.ic{width:48px;min-height:44px;padding:0}.ic svg{width:22px}.ic b{font-size:20px}.info>span{flex:1}.info #rl{text-align:right}
-@media(max-width:420px){#tools{gap:4px}.ic{width:44px}}
+#ctl{display:flex;gap:6px;flex:none}#ctl:empty{display:none}#mk{flex:none;margin-left:14px}.info p{flex:1;margin:0}.info p span{display:block}.ic{width:48px;min-height:44px;padding:0}.ic svg{width:22px}.ic b{font-size:20px}
+@media(max-width:420px){#ctl{gap:4px}.ic{width:44px}.info{gap:4px}#mk{margin-left:10px}}
 .info{align-items:center}
+@media(max-width:400px){.room .top .code2{font-size:17px;gap:5px}.room .top .code2 svg{width:16px}}
