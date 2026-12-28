@@ -6,7 +6,7 @@
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:#fff;font:600 16px/1.45 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,.d{font-family:"Bowlby One",Impact,sans-serif;font-weight:400;line-height:1.1;margin:0}
-h1{font-size:clamp(32px,9vw,48px);text-align:center;margin:10px 0 4px}h2{font-size:20px;margin-bottom:10px}p{margin:6px 0}
+h1{font-size:clamp(32px,9vw,48px);text-align:center;margin:26px 0 4px}h2{font-size:20px;margin-bottom:10px}p{margin:6px 0}
 main{max-width:720px;margin:auto;padding:14px 16px 40px}[hidden]{display:none!important}
 button,input,select,.btn{font:800 16px "Nunito Sans",system-ui,sans-serif;min-height:46px;border-radius:12px;border:2px solid var(--k);padding:0 14px}
 button,.btn{background:var(--y);color:var(--k);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;text-align:center}

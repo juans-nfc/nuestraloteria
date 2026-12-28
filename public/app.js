@@ -53,8 +53,8 @@ const showLogin = () => {
   <form class="panel" data-f="login"><h2>${wanted ? t('Te invitaron a la sala ', 'You are invited to room ') + esc(wanted) : t('Entra a jugar', 'Sign in to play')}</h2>
   <div class="row"><label>${t("Tu nombre", "Your name")}<input id="name" maxlength="20" autocomplete="nickname" required></label>
   <label>${t("PIN de 4 números", "4-number PIN")}<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required></label></div>
-  <p class="sm">${t("¿Primera vez? Inventa un PIN. Con él guardas tus puntos y entras desde otro celular.", "First time? Make up a PIN. It keeps your points and lets you sign in on another phone.")}</p>
-  ${wanted ? '' : `<details><summary class="sm">${t('Tengo una clave del grupo', 'I have a group key')}</summary><label>${t('Clave', 'Key')}<input id="access" maxlength="40" autocomplete="off"></label></details>`}
+  <p class="sm">${t("¿Primera vez? Inventa tu propio PIN, no es la clave del grupo. Con él guardas tus puntos y entras desde otro celular.", "First time? Make up a PIN of your own, not the group key. It keeps your points and lets you sign in on another phone.")}</p>
+  ${wanted ? '' : `<label class="mt">${t('Clave del grupo (solo la primera vez)', 'Group key (first time only)')}<input id="access" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label>`}
   <button class="wide mt">${t('Entrar', 'Sign in')}</button></form></main>`;
 };
 
