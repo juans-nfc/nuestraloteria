@@ -1,0 +1,255 @@
+import { C as ES, EN, svg as draw, BACK } from '/cards.js';
+import { DECK, SPEEDS, RULES, RULE_HELP, WIN_POINTS, tablaFor, pad } from '/game.js';
+
+const $ = q => document.querySelector(q), app = $('#app'), dlg = $('#dlg');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get: k => { try { return localStorage.getItem('lot.' + k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('lot.' + k) : localStorage.setItem('lot.' + k, v); } catch {} } };
+let lang = store.get('lang') || (/^es/i.test(navigator.language) ? 'es' : 'en');
+const t = (es, en) => lang === 'en' ? en : es;
+const card = i => lang === 'en' ? { name: EN[i][0], line: EN[i][1] } : { name: ES[i][0], line: ES[i][2] };
+const svg = i => draw(i, lang === 'en');
+const RN = () => t(RULES, ['Line', 'Corners or center', 'Any of those', 'Full card']);
+const RH = () => t(RULE_HELP, ['Four in a row: across, down or diagonal.', 'The four corners or the four in the center.', 'A line, the four corners or the four in the center.', 'All 16 cards on the tabla.']);
+const names = a => a.map(x => x.name).join(t(' y ', ' and '));
+const langBtn = () => `<button type="button" class="q" data-a="lang">${t('English', 'Español')}</button>`;
+const useLang = l => { lang = l === 'en' ? 'en' : 'es'; store.set('lang', lang); document.documentElement.lang = lang; socket.auth.lang = lang; };
+const socket = io({ transports: ['websocket', 'polling'], auth: { lang } });
+document.documentElement.lang = lang;
+const ask = (ev, d = {}) => new Promise((ok, no) => socket.timeout(8000).emit(ev, d, (e, r) => e ? no(new Error(t("Sin conexión. Inténtalo otra vez.", "No connection. Try again."))) : r?.error ? no(new Error(r.error)) : ok(r)));
+let tt; const toast = m => { $('#toast').textContent = m; $('#toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('#toast').classList.remove('on'), 3200); };
+const run = f => Promise.resolve().then(f).catch(e => toast(e.message));
+
+let me = null, room = null, seat = null, mode = '', target = 0, period = 0, spoken = -1, lastChat = 0, shownEnd = null, drawn = -1, shownK = -1;
+let voice = store.get('voz');           // null = automatic: phones stay quiet while a TV is calling
+const parts = location.pathname.split('/').filter(Boolean), isTv = parts[0] === 'tv';
+let wanted = (parts[1] || '').toUpperCase();
+
+// ---------- voice ----------
+const speaks = () => isTv ? voice !== '0' : voice ? voice === '1' : !room?.tvs;
+const say = words => {
+  if (!speaks() || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(words), v = speechSynthesis.getVoices();
+  u.lang = t('es-MX', 'en-US'); u.voice = v.find(x => x.lang.replace('_', '-') === u.lang) || v.find(x => x.lang.startsWith(lang)) || null;
+  speechSynthesis.speak(u);
+};
+let lock; const wake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch {} };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && room) wake(); });
+
+// ---------- shared pieces ----------
+const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).keys()].map(i => `<rect x="${i % 4 * 10 + 1}" y="${(i >> 2) * 10 + 1}" width="8" height="8" rx="2" fill="${h.includes(i) ? '#d7263d' : '#c9b3a0'}"/>`).join('')}</svg>`;
+const MINI = [[4, 5, 6, 7], [0, 3, 12, 15], [0, 3, 12, 15, 4, 5, 6, 7], [...Array(16).keys()]];
+const rulesHtml = (sel, dis) => `<fieldset class="rules"${dis ? ' disabled' : ''}><legend>${t("Se gana con", "Win with")}</legend>${RN().map((n, i) => `<label><input type="radio" name="rule" value="${i}"${i === sel ? ' checked' : ''}>${mini(MINI[i])}<span>${n}<br><small>${WIN_POINTS[i]} ${t('puntos', 'points')}</small></span></label>`).join('')}</fieldset>`;
+const speedHtml = sel => `<label>${t("Cada carta", "Each card")}<select id="speed">${SPEEDS.map((s, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${s} ${t('segundos', 'seconds')}</option>`).join('')}</select></label>`;
+const rule = () => +(app.querySelector('[name=rule]:checked')?.value ?? 0);
+const link = p => location.origin + p + room.code;
+const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
+const boardHtml = rows => rows.length ? `<table><thead><tr><th></th><th>${t('Jugador', 'Player')}</th><th>${t('Ganadas', 'Won')}</th><th>${t('Puntos', 'Points')}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === me?.id ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.wins} ${t('de', 'of')} ${r.games}</td><td class="p">${r.points}</td></tr>`).join('')}</tbody></table>` : t("<p>Todavía no hay partidas. ¡Estrenen la tabla!</p>", "<p>No games yet. Be the first!</p>");
+
+// ---------- login ----------
+const showLogin = () => {
+  mode = 'login'; room = seat = null;
+  app.innerHTML = `<main><div class="top"><span class="d"></span>${langBtn()}</div><div id="fan">${[24, 6, 16, 3].map(svg).join('')}</div><h1>Nuestra lotería</h1>
+  <form class="panel" data-f="login"><h2>${wanted ? t('Te invitaron a la sala ', 'You are invited to room ') + esc(wanted) : t('Entra a jugar', 'Sign in to play')}</h2>
+  <div class="row"><label>${t("Tu nombre", "Your name")}<input id="name" maxlength="20" autocomplete="nickname" required></label>
+  <label>${t("PIN de 4 números", "4-number PIN")}<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required></label></div>
+  <p class="sm">${t("¿Primera vez? Inventa un PIN. Con él guardas tus puntos y entras desde otro celular.", "First time? Make up a PIN. It keeps your points and lets you sign in on another phone.")}</p>
+  ${wanted ? '' : `<details><summary class="sm">${t('Tengo una clave del grupo', 'I have a group key')}</summary><label>${t('Clave', 'Key')}<input id="access" maxlength="40" autocomplete="off"></label></details>`}
+  <button class="wide mt">${t('Entrar', 'Sign in')}</button></form></main>`;
+};
+
+// ---------- home ----------
+const showHome = async () => {
+  mode = 'home'; room = seat = null; history.replaceState(null, '', '/');
+  app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)}</span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
+  <form class="panel" data-f="join"><h2>${t("Entrar a una sala", "Join a room")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
+  <form class="panel" data-f="create"><h2>${t('Crear una sala', 'Create a room')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}</div>
+  <label class="chk"><input type="checkbox" id="play" checked>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt">${t('Crear sala', 'Create room')}</button></form>
+  <div class="panel"><h2>${t('Puntos', 'Points')}</h2><div class="tabs"><button data-a="board" data-m="1" aria-pressed="true">${t('Este mes', 'This month')}</button><button data-a="board" data-m="" aria-pressed="false">${t("Desde siempre", "All time")}</button></div><div id="board"></div>
+  <p class="sm">${t("Jugar da 1 punto. Ganar da los puntos de la regla, más 1 por cada otro jugador. Gritar ¡Lotería! sin tenerla quita 1.", "Playing earns 1 point. Winning earns the points for that rule, plus 1 for every other player. Calling ¡Lotería! without having it costs 1.")}</p></div>
+  <div class="panel"><h2>${t('Partidas', 'Games')}</h2><div id="hist"></div></div><p class="mt"><a class="btn q wide" href="/tablas.pdf" target="_blank">${t("Tablas para imprimir", "Printable tablas")}</a></p></main>`;
+  loadBoard(true); loadHist();
+};
+const loadBoard = m => run(async () => { const { rows } = await ask('board', { month: m }); if ($('#board')) $('#board').innerHTML = boardHtml(rows); });
+const loadHist = () => run(async () => {
+  const { games } = await ask('history'); if (!$('#hist')) return;
+  $('#hist').innerHTML = games.length ? games.map(g => {
+    const w = g.results.filter(r => r.won), day = new Date(g.ended).toLocaleString(t('es-MX', 'en-US'), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    return `<div class="game"><div><b>${w.length ? t('Ganó ', 'Winner: ') + esc(names(w)) : t('Sin ganador', 'No winner')}</b><br><span class="sm">${esc(day)}. ${RN()[g.rule]}, ${g.cards} ${t('cartas', 'cards')}.<br>${g.results.map(r => `${esc(r.name)} ${r.points > 0 ? '+' : ''}${r.points}`).join(', ')}</span></div>${g.host === me.id ? `<button class="q" data-a="void" data-id="${g.id}">${t('Borrar', 'Delete')}</button>` : ''}</div>`;
+  }).join('') : t("<p>Aquí saldrán las partidas terminadas.</p>", "<p>Finished games will show up here.</p>");
+});
+
+// ---------- room ----------
+const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
+const roomShell = () => {
+  mode = 'room';
+  app.innerHTML = `<main><div class="top"><span class="d">${esc(room.code)}</span><button class="q" data-a="invite">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
+  <div id="lobby"></div>
+  <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
+  <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="tabla"></div><button class="lot" data-a="claim" id="lot">¡Lotería!</button>
+  <div class="panel" id="ctl"></div>
+  <div class="panel"><h2>${t('Mensajes', 'Messages')}</h2><div class="chat" id="chat"></div><form class="say" data-f="chat"><input id="msg" maxlength="200" placeholder="${t('Escribe a la sala', 'Message the room')}" aria-label="${t('Mensaje', 'Message')}" autocomplete="off"><button>${t('Enviar', 'Send')}</button></form>
+  <div class="quick">${t(['¡Ya casi!', '¡Me falta una!', '¡Apúrenle!', '¡Otra, otra!'], ['Almost there!', 'One more!', 'Hurry up!', 'Another round!']).map(x => `<button class="q" data-a="quick">${x}</button>`).join('')}</div></div>
+  <div class="panel"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div><div id="host2"></div><div class="mt">${langBtn()}</div></div></main>`;
+  lastChat = room.chat.at(-1)?.n || 0;
+};
+const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+const nowPlaying = () => {
+  const k = room.k, x = room.called[k - 1];
+  period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
+  if (k === shownK) return; shownK = k;
+  set($('#cur'), k ? svg(x) : BACK);
+  $('#past').innerHTML = room.called.slice(Math.max(0, k - 6), Math.max(0, k - 1)).reverse().map(svg).join('');
+  if (k) callCard(k, x);
+};
+const callCard = (k, x) => { if (spoken >= 0 && k > spoken && room.status !== 'ended') say(card(x).name + (room.speed ? '. ' + card(x).line : '')); spoken = k; };
+const paintRoom = () => {
+  if (mode !== 'room' || !$('#lobby')) roomShell();
+  const host = room.host === me.id, st = room.status, live = st !== 'lobby' && st !== 'ended', hostOn = room.players.find(p => p.id === room.host)?.on;
+  if (st === 'lobby') { spoken = 0; shownK = -1; } else if (spoken < 0) spoken = room.k;
+  $('#voz').textContent = t('Voz: ', 'Voice: ') + (speaks() ? t('sí', 'on') : t('no', 'off'));
+  $('#now').hidden = st === 'lobby';
+  set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel"><h2>${t("Invita a tus amigos", "Invite your friends")}</h2>${inviteHtml()}</div>
+    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><label class="chk"><input type="checkbox" id="play"${room.players.some(p => p.id === me.id) ? ' checked' : ''}>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
+  if (st !== 'lobby') {
+    nowPlaying(); const x = room.called[room.k - 1];
+    $('#nm').textContent = st === 'claim' ? '¡Lotería!' : room.k ? card(x).name : t("Sin cartas", "No cards");
+    $('#rid').textContent = st === 'claim' ? names(room.claims) + t(' ya cantó. Si completaste con esta carta, canta ya.', ' called it. If this card completed yours too, call it now.') : st === 'paused' ? t("En pausa.", "Paused.") : room.k === DECK ? t("Última carta. ", "Last card. ") + card(x).line : room.k ? card(x).line : '';
+  }
+  // tabla
+  $('#tabla').hidden = $('#lot').hidden = !seat; $('#rl').textContent = RN()[room.rule];
+  $('#tn').textContent = seat ? 'Tabla ' + pad(seat.tabla) : t("Sin tabla", "No tabla");
+  if (seat && drawn !== seat.tabla) {
+    drawn = seat.tabla;
+    $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}</button>`).join('');
+  }
+  $('#lot').textContent = st === 'lobby' ? t("Cambiar tabla", "New tabla") : '¡Lotería!'; $('#lot').dataset.a = st === 'lobby' ? 'swap' : 'claim';
+  $('#lot').disabled = st === 'ended' || room.claims.some(c => c.id === me.id);
+  // organizer
+  $('#ctl').hidden = !(host && live) && !(st === 'ended');
+  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row">${st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button>` : `<button data-a="pause">${t('Pausa', 'Pause')}</button>`}<button class="q" data-a="next">${t('Siguiente', 'Next')}</button></div>
+    <details class="mt"><summary>${t("Ganó alguien sin celular", "Someone without a phone won")}</summary><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
+    <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
+    <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre de quien ganó', 'Winner name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form></details>
+    <button class="q wide mt" data-a="stop">${t("Terminar sin ganador", "End with no winner")}</button>`
+    : st === 'ended' ? `<h2>${t("Partida terminada", "Game over")}</h2><div class="row"><button class="q" data-a="result">${t("Ver resultado", "See results")}</button>${host ? `<button data-a="again">${t('Otra ronda', 'Another round')}</button>` : ''}</div>` : '');
+  set($('#who'), room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('') || t("Nadie con tabla todavía.", "Nobody has a tabla yet."));
+  set($('#host2'), !host && hostOn === false ? `<button class="q mt" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
+  // messages
+  const box = $('#chat'), html = room.chat.map(m => `<p><b>${esc(m.name)}</b> ${esc(m.text)}</p>`).join('') || t("<p class=\"sm\">Aún no hay mensajes.</p>", "<p class=\"sm\">No messages yet.</p>");
+  if (box._h !== html) { set(box, html); box.scrollTop = box.scrollHeight; }
+  const m = room.chat.at(-1);
+  if (m && m.n > lastChat) { lastChat = m.n; if (m.id !== me.id) toast(m.name + ': ' + m.text); }
+  if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) say(t('¡Lotería! Ganó ', '¡Lotería! The winner is ') + names(room.end.winners)); } shownEnd = room.end; }
+  if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
+};
+const inviteHtml = () => {
+  const body = encodeURIComponent(invite());
+  return `<div class="row"><a class="btn" href="sms:?&body=${body}">${t("Mensaje de texto", "Text message")}</a><a class="btn" href="https://wa.me/?text=${body}" target="_blank" rel="noopener">WhatsApp</a>${navigator.share ? '<button type="button" class="q" data-a="share">' + t('Compartir', 'Share') + '</button>' : ''}<button type="button" class="q" data-a="copy">${t("Copiar enlace", "Copy link")}</button></div>
+  <p class="sm mt">${t('En la tele abre', 'On the TV open')} <b>${esc(location.host)}/tv</b> ${t('y escribe', 'and enter')} <b>${esc(room.code)}</b>.</p>`;
+};
+const winHtml = w => w.cells && w.tabla ? `<div class="mini">${tablaFor(w.tabla).map((c, i) => w.cells.includes(i) ? svg(c).replace('class="card"', 'class="card w"') : svg(c)).join('')}</div>` : '';
+const showEnd = () => {
+  const e = room.end; if (!e) return;
+  dlg.innerHTML = `<div class="won">${e.winners.length ? `<h2>¡Lotería!</h2><p>${t('Ganó', 'Winner:')} ${esc(names(e.winners))}</p>${winHtml(e.winners[0])}` : `<h2>${t('Nadie ganó', 'Nobody won')}</h2>`}</div>
+  ${e.scored ? `<table><thead><tr><th></th><th>${t('Jugador', 'Player')}</th><th>${t('Puntos', 'Points')}</th></tr></thead><tbody>${e.results.map((r, i) => `<tr class="${r.id === me.id ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td class="p">${r.points > 0 ? '+' : ''}${r.points}</td></tr>`).join('')}</tbody></table>` : t("<p>Jugaste a solas, así que esta fue de práctica y no da puntos.</p>", "<p>You played alone, so this one was practice and earns no points.</p>")}
+  <div class="row mt">${room.host === me.id ? `<button data-a="again">${t('Otra ronda', 'Another round')}</button>` : ''}<button class="q" data-a="close">${t('Cerrar', 'Close')}</button></div>`;
+  if (!dlg.open) dlg.showModal();
+};
+
+// ---------- TV ----------
+const showTvStart = () => {
+  mode = 'tvstart';
+  app.innerHTML = `<main><div class="top"><span class="d"></span>${langBtn()}</div><h1>${t('Lotería en la tele', 'Lotería on TV')}</h1><form class="panel" data-f="tv"><h2>${t('Código de la sala', 'Room code')}</h2><div class="row"><input id="code" class="code" maxlength="4" value="${esc(wanted)}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off" autofocus><button>${t("Abrir pantalla", "Open screen")}</button></div><p class="sm">${t("Este botón también activa la voz y la pantalla completa.", "This button also turns on the voice and full screen.")}</p></form></main>`;
+};
+let qr = '', qrFor = '', bubT;
+const paintTv = () => {
+  if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${langBtn()}</header><div class="stage" id="stage"></div></div><div id="bub" class="bub" hidden></div><div id="tw"></div>`; lastChat = room.chat.at(-1)?.n || 0; spoken = room.k; shownK = -1; }
+  $('#voz').textContent = t('Voz: ', 'Voice: ') + (speaks() ? t('sí', 'on') : t('no', 'off'));
+  const st = room.status, k = room.k, x = room.called[k - 1];
+  period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
+  $('#th').textContent = k ? `${k} ${t('de', 'of')} ${DECK}. ${RN()[room.rule]}. ${t('Sala', 'Room')} ${room.code}` : RN()[room.rule];
+  if (qrFor !== room.code) { qrFor = room.code; socket.emit('qrcode', { url: link('/j/') }, r => { qr = r.svg || ''; if (room.status === 'lobby') paintTv(); }); }
+  if (st === 'lobby' || !k) {
+    shownK = -1; spoken = 0;
+    set($('#stage'), `<div class="big">${qr ? `<img src="${qr}" alt="QR">` : ''}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
+  } else {
+    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div>`);
+    $('#tvr').textContent = st === 'claim' ? names(room.claims) + t(' cantó ¡Lotería!', ' called ¡Lotería!') : st === 'paused' ? t("En pausa", "Paused") : card(x).line;
+    if (k !== shownK) { shownK = k; callCard(k, x); }
+  }
+  const m = room.chat.at(-1);
+  if (m && m.n > lastChat) { lastChat = m.n; $('#bub').textContent = `${m.name}: ${m.text}`; $('#bub').hidden = false; clearTimeout(bubT); bubT = setTimeout(() => $('#bub').hidden = true, 8000); }
+  if (st === 'ended' && room.end) {
+    if (!shownEnd) {
+      shownEnd = room.end; const w = room.end.winners, col = ['#e2186c', '#19a89d', '#1668b0', '#23935a', '#f3722c'];
+      $('#tw').innerHTML = `<div class="tvwin">${w.length ? [...Array(40).keys()].map(i => `<i class="cf" style="left:${i * 2.5}%;background:${col[i % 5]};animation-duration:${3 + i * 7 % 5 * .6}s;animation-delay:-${i * 13 % 40 / 8}s"></i>`).join('') : ''}<h1>${w.length ? '¡Lotería!' : t('Nadie ganó', 'Nobody won')}</h1><div class="d">${esc(names(w))}</div>${w.length && room.end.scored ? `<p>+${w[0].points} ${t('puntos', 'points')}</p>` : ''}<p id="top"></p></div>`;
+      if (w.length) say(t('¡Lotería! Ganó ', '¡Lotería! The winner is ') + names(w));
+      run(async () => { const { rows } = await ask('board', { month: true }); if ($('#top') && rows.length) $('#top').textContent = t("Este mes: ", "This month: ") + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} ${r.points}`).join('   '); });
+    }
+  } else { $('#tw').innerHTML = ''; shownEnd = null; }
+};
+
+// ---------- actions ----------
+const twice = (b, q = t('¿Seguro?', 'Sure?')) => { if (b.dataset.sure) return true; const o = b.textContent; b.dataset.sure = 1; b.textContent = q; setTimeout(() => { if (b.isConnected) { b.textContent = o; delete b.dataset.sure; } }, 3000); return false; };
+const A = {
+  lang: async () => {
+    useLang(lang === 'en' ? 'es' : 'en');
+    if (mode === 'login') showLogin(); else if (mode === 'home') showHome(); else if (mode === 'tvstart') showTvStart();
+    else { const s = spoken; mode = ''; shownK = drawn = -1; if (isTv) { shownEnd = null; paintTv(); } else paintRoom(); spoken = s; }
+    await ask('lang', { lang });
+  },
+  logout: async () => { await ask('logout', { token: store.get('token') }); store.set('token', null); me = null; showLogin(); },
+  board: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); loadBoard(!!b.dataset.m); },
+  void: async b => { if (!twice(b)) return; await ask('void', { id: +b.dataset.id }); loadHist(); loadBoard($('.tabs [aria-pressed=true]').dataset.m === '1'); },
+  invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); },
+  share: () => navigator.share({ text: invite() }).catch(() => {}),
+  copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
+  close: () => dlg.close(), result: () => showEnd(),
+  voice: () => { voice = speaks() ? '0' : '1'; store.set('voz', voice); if (voice === '0') window.speechSynthesis?.cancel(); else say(t("Voz activada", "Voice on")); $('#voz').textContent = t('Voz: ', 'Voice: ') + (speaks() ? t('sí', 'on') : t('no', 'off')); },
+  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b)) return; await ask('leave'); window.speechSynthesis?.cancel(); lock?.release?.(); showHome(); },
+  swap: async () => { seat = (await ask('swap')).me; paintRoom(); },
+  start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
+  again: async () => { await ask('again'); if (dlg.open) dlg.close(); },
+  stop: b => twice(b) && ask('stop'),
+  mark: async b => {
+    const i = +b.dataset.i, on = !seat.marks[i], paint = v => { seat.marks[i] = v; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); };
+    if (room.status === 'lobby' || room.status === 'ended') return;
+    if (on && !room.called.includes(tablaFor(seat.tabla)[i])) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return toast(card(tablaFor(seat.tabla)[i]).name + t(" todavía no sale.", " hasn't come up yet.")); }
+    paint(on); try { await ask('mark', { i, on }); } catch (e) { paint(!on); throw e; }
+  },
+  claim: async () => { const r = await ask('claim'); if (!r.won) toast(`${t('Todavía no la tienes.', 'Not yet.')} ${RH()[room.rule]} ${t('Pierdes 1 punto.', 'You lose 1 point.')}`); },
+  quick: b => ask('chat', { text: b.textContent })
+};
+const F = {
+  login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
+  join: async () => enterRoom(await ask('join', { code: $('#code').value })),
+  create: async () => { const o = { rule: rule(), speed: +$('#speed').value, play: $('#play').checked }; store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
+  chat: async () => { const m = $('#msg').value.trim(); if (!m) return; await ask('chat', { text: m }); $('#msg').value = ''; },
+  check: async () => { const s = $('#ctab').value.trim(); if (!/^\d{1,4}$/.test(s)) return toast(t("Escribe el número de la tabla.", "Enter the tabla number.")); const { at } = await ask('check', { tabla: +s }); $('#cres').textContent = at ? `${t('Sí ganó, con la carta', 'Yes, it won with card')} ${at}: ${card(room.called[at - 1]).name}.` : t("Todavía no gana.", "Not a winner yet."); },
+  award: () => ask('award', { name: $('#wname').value }),
+  tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
+};
+document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b)); });
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.dataset.f; if (f) run(F[f]); });
+document.addEventListener('change', e => {
+  if (mode !== 'room') return;
+  if (e.target.name === 'rule' || e.target.id === 'speed') run(() => ask('settings', { rule: rule(), speed: +$('#speed').value }));
+  if (e.target.id === 'play') run(async () => { seat = (await ask('seat', { play: e.target.checked })).me; paintRoom(); });
+});
+
+// ---------- connection ----------
+const arrive = async () => { if (wanted) { try { return enterRoom(await ask('join', { code: wanted })); } catch (e) { wanted = ''; toast(e.message); } } showHome(); };
+socket.on('room', r => { room = r; if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
+socket.on('me', m => { seat = m; if (mode === 'room') paintRoom(); });
+socket.on('connect', () => run(async () => {
+  if (isTv) { if (mode === 'tv') await ask('watch', { code: room.code }); else showTvStart(); return; }
+  const token = store.get('token');
+  if (!token) return mode === 'login' || showLogin();
+  try { me = (await ask('resume', { token })).player; if (me.lang && me.lang !== lang) { useLang(me.lang); await ask('lang', { lang }); } } catch { store.set('token', null); return showLogin(); }
+  if (mode === 'room' && room) { try { const r = await ask('join', { code: room.code }); seat = r.me; drawn = -1; paintRoom(); } catch { showHome(); } }
+  else if (mode !== 'home') await arrive();
+}));
+socket.on('disconnect', () => toast(t("Se cortó la conexión. Reconectando.", "Connection lost. Reconnecting.")));
+setInterval(() => { const i = $('.prog i'); if (i && room) i.style.width = room.status === 'playing' && room.k < DECK ? Math.min(100, Math.max(0, 100 - (target - Date.now()) / period * 100)) + '%' : '0%'; }, 200);
+if (!isTv && !store.get('token')) showLogin();

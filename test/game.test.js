@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { io } from 'socket.io-client';
+import { createApp } from '../server.js';
+import { tablaFor } from '../public/game.js';
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function boot(opt) {
+  const app = createApp({ unit: 20, tieMs: 150, lastMs: 100, ...opt });
+  await new Promise(r => app.server.listen(0, '127.0.0.1', r));
+  const url = 'http://127.0.0.1:' + app.server.address().port, socks = [];
+  const join = async (name, lang = 'es') => {
+    const s = io(url, { transports: ['websocket'], forceNew: true, auth: { lang } }); socks.push(s);
+    s.on('room', r => s.room = r); s.on('me', m => s.seat = m);
+    s.ask = (ev, d = {}) => new Promise(r => s.emit(ev, d, r));
+    if (name) s.login = await s.ask('login', { name, pin: '1234' });
+    return s;
+  };
+  return { app, url, join, stop: async () => { socks.forEach(s => s.close()); await app.close(); } };
+}
+
+test('full game: calling, marking, false claim, winner, points', async () => {
+  const { app, join, stop } = await boot();
+  const a = await join('Ana'), b = await join('Beto', 'en'), tv = await join();
+  const { code, me } = await a.ask('create', { speed: 0, rule: 3 }); a.seat = me;
+  b.seat = (await b.ask('join', { code })).me;
+  assert.ok((await tv.ask('watch', { code })).ok);
+  assert.equal((await b.ask('start')).error, 'Only the host can do that.');
+  assert.ok((await a.ask('start')).ok);
+  await wait(30);
+  assert.ok(!('deck' in b.room) && b.room.called.length <= 2, 'the deck order is never sent');
+  assert.deepEqual((await b.ask('claim')).won, false);
+  const t = tablaFor(a.seat.tabla), miss = t.findIndex(c => !a.room.called.includes(c));
+  assert.match((await a.ask('mark', { i: miss, on: true })).error, /todavía no sale/);
+  while (a.room.k < 54) await a.ask('next');
+  await a.ask('pause');
+  for (let i = 0; i < 16; i++) assert.ok((await a.ask('mark', { i, on: true })).ok);
+  assert.equal((await a.ask('claim')).won, true);
+  await wait(250);
+  assert.equal(tv.room.status, 'ended');
+  const { rows } = await b.ask('board', {});
+  assert.deepEqual(rows.map(r => [r.name, r.points, r.wins]), [['Ana', 12, 1], ['Beto', 0, 0]]);
+  // next round gives new seats, and the record can be removed by its host only
+  await a.ask('again'); await wait(20);
+  assert.equal(b.room.status, 'lobby'); assert.ok(b.seat.marks.every(x => !x));
+  const id = (await a.ask('history')).games[0].id;
+  assert.ok((await b.ask('void', { id })).error); assert.ok((await a.ask('void', { id })).ok);
+  assert.equal((await a.ask('board', {})).rows.length, 0);
+  await stop();
+});
+
+test('ties share the win; solo games give no points; host can award a win', async () => {
+  const { app, join, stop } = await boot();
+  const a = await join('Ana'), b = await join('Beto');
+  const { code } = await a.ask('create', { speed: 3, rule: 3 }); await b.ask('join', { code }); await a.ask('start');
+  while (a.room.k < 54) await a.ask('next');
+  for (const s of [a, b]) for (let i = 0; i < 16; i++) await s.ask('mark', { i, on: true });
+  await a.ask('claim'); await b.ask('claim'); await wait(250);
+  assert.equal(a.room.end.winners.length, 2);
+  await b.ask('leave'); await a.ask('leave');
+  await a.ask('create', { speed: 3, rule: 0 }); await a.ask('start'); await a.ask('stop');
+  assert.equal(a.room.end.scored, false);
+  await a.ask('again'); await a.ask('start'); await a.ask('award', { name: 'Tía Lupe' });
+  assert.equal(a.room.end.winners[0].name, 'Tía Lupe');
+  const c = await join('tia lupe');           // claiming the name keeps its points
+  assert.equal((await c.ask('board', {})).rows.find(r => r.id === c.login.player.id).points, 7);
+  await stop();
+});
+
+test('sign-in: PIN, access key, language and restart', async () => {
+  const file = `/tmp/lot-${process.pid}.db`;
+  let x = await boot({ dbFile: file, accessCode: 'familia' });
+  let s = await x.join();
+  assert.ok((await s.ask('login', { name: 'Ana', pin: '1234' })).error);
+  const ok = await s.ask('login', { name: 'Ana', pin: '1234', access: 'familia' });
+  assert.ok(ok.token); await s.ask('lang', { lang: 'en' });
+  assert.match((await s.ask('login', { name: 'ANA', pin: '9999' })).error, /PIN/);
+  const { code } = await s.ask('create', { speed: 3, rule: 0 }); await s.ask('start');
+  await s.ask('chat', { text: '<img src=x onerror=alert(1)>' });
+  await x.stop();
+  x = await boot({ dbFile: file, accessCode: 'familia' }); s = await x.join();
+  assert.equal((await s.ask('resume', { token: ok.token })).player.lang, 'en');
+  assert.ok((await s.ask('join', { code })).me);
+  assert.equal(s.room.status, 'paused'); assert.equal(s.room.k, 1);
+  const r = await fetch(x.url + '/../server.js'); assert.equal(r.status, 404);
+  const r2 = await fetch(x.url + '/%2e%2e%2fserver.js'); assert.equal(r2.status, 404);
+  await x.stop();
+});

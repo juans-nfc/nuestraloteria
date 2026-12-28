@@ -1,0 +1,14 @@
+services:
+  loteria:
+    build: .
+    container_name: loteria
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HOST_PORT:-5070}:5070"
+    environment:
+      TZ: America/Los_Angeles
+      ACCESS_CODE: ${ACCESS_CODE:-}
+    volumes:
+      - loteria-data:/data
+volumes:
+  loteria-data:
