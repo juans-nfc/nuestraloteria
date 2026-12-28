@@ -28,7 +28,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}td,th{padding:9px 4px;t
 #tabla{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--panel);padding:8px;border-radius:14px;max-width:560px;margin:auto}
 #tabla button{padding:0;border:0;background:none;position:relative;min-height:0;border-radius:8px;display:block}
 .mk{display:none;position:absolute;left:18%;right:18%;top:12%;aspect-ratio:1;pointer-events:none}.mk svg{display:block;width:100%}#tabla .on .mk{display:block}
-#mk{gap:6px}#mk svg{width:28px}.acts{display:flex;gap:8px;margin-top:10px}.acts .lot{flex:1;margin:0;width:auto}.acts .q{font-size:14px;padding:0 10px;flex:none}button{touch-action:manipulation}
+#mk svg{width:27px}.acts{display:flex;gap:8px;margin-top:10px}.acts .lot{flex:1;margin:0;width:auto}.acts .q{font-size:14px;padding:0 10px;flex:none}button{touch-action:manipulation}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}.picks button{flex-direction:column;gap:6px;padding:10px 6px;font-size:14px;line-height:1.2;border-color:var(--line)}.picks svg{width:52px}.picks [aria-pressed=true]{background:var(--y);color:var(--k);border-color:var(--k)}
 #tabla button.no{animation:sh .3s}@keyframes sh{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .lot{width:100%;font:400 22px "Bowlby One",Impact,sans-serif;min-height:58px;margin-top:10px}
@@ -75,4 +75,6 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .lob .who{flex:1;flex-wrap:nowrap;overflow-x:auto}.lob .who span{flex:none;white-space:nowrap}
 .acts .grow{flex:1;font-size:16px;min-height:52px}
 @media(max-width:400px){.acts{gap:6px}.acts .q{padding:0 8px}.acts .lot{font-size:20px;padding:0 6px}.lob .line button{padding:0 9px}}
-#ctl{display:flex;gap:6px;flex:none}#ctl:empty{display:none}.ic{width:48px;min-height:44px;padding:0}.ic svg{width:22px}.ic b{font-size:20px}.info>span{flex:1}.info #rl{text-align:right}
+#tools{display:flex;gap:6px;flex:none}#ctl{display:contents}.ic{width:48px;min-height:44px;padding:0}.ic svg{width:22px}.ic b{font-size:20px}.info>span{flex:1}.info #rl{text-align:right}
+@media(max-width:420px){#tools{gap:4px}.ic{width:44px}}
+.info{align-items:center}

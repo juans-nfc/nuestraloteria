@@ -155,10 +155,10 @@ const roomShell = () => {
   app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
   <div id="lobby"></div><div id="host2"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
-  <div class="info"><span id="tn"></span><div id="ctl"></div><span id="rl"></span></div>
+  <div class="info"><span id="tn"></span><div id="tools"><button class="q ic" data-a="markers" id="mk"></button><div id="ctl"></div></div><span id="rl"></span></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
   <div id="fit"><div id="tabla"></div></div>
-  <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
+  <div class="acts"><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button></div></div>
 </div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
@@ -192,9 +192,8 @@ const paintRoom = () => {
     drawn = seat.tabla;
     $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}<span class="mk">${markerSvg(me.marker, i)}</span></button>`).join('');
   }
-  set($('#mk'), `${markerSvg(me.marker)}<span>${t('Ficha', 'Marker')}</span>`);
+  set($('#mk'), markerSvg(me.marker)); $('#mk').title = t('Ficha', 'Marker'); $('#mk').setAttribute('aria-label', t('Cambiar ficha', 'Change marker'));
   $('.play').classList.toggle('one', !!seat); $('#inv').hidden = st === 'lobby';
-  const pz = $('#pz'); pz.hidden = !(host && (st === 'playing' || st === 'paused')); pz.dataset.a = st === 'paused' ? 'go' : 'pause'; pz.textContent = st === 'paused' ? t('Seguir', 'Resume') : t('Pausa', 'Pause');
   // The big button is always the next thing to do
   const over = st === 'ended', [act, label] = st === 'lobby' ? ['start', t('Empezar', 'Start')] : over ? (host ? ['again', t('Otra ronda', 'Another round')] : ['result', t('Ver resultado', 'See results')]) : ['claim', '¡Lotería!'];
   $('#lot').dataset.a = act; $('#lot').textContent = label; $('#lot').hidden = st === 'lobby' ? !host : !over && !seat;
@@ -202,10 +201,11 @@ const paintRoom = () => {
   sw.classList.toggle('grow', $('#lot').hidden); $('#mk').hidden = !seat || over;
   // organizer
   set($('#ctl'), host && live ? [
+    st === 'paused' ? ['go', t('Seguir', 'Resume'), '<path d="M7 4l13 8-13 8z" fill="currentColor"/>'] : ['pause', t('Pausa', 'Pause'), '<path d="M8 5v14M16 5v14" stroke-width="4.5"/>'],
     ['next', t('Siguiente carta', 'Next card'), '<path d="M5 5l9 7-9 7z" fill="currentColor"/><path d="M19 5v14"/>'],
     ['shuffle', t('Barajar y empezar de nuevo', 'Shuffle and start over'), '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.3 4-3M13.5 10c1-1.7 2.2-3 4-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/>'],
     ['stop', t('Terminar sin ganador', 'End with no winner'), '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>']
-  ].map(([a, n, d]) => `<button class="q ic" data-a="${a}" aria-label="${n}" title="${n}">${icon(d)}</button>`).join('') : '');
+  ].map(([a, n, d]) => `<button class="${a === 'go' ? '' : 'q '}ic" data-a="${a}" aria-label="${n}" title="${n}">${icon(d)}</button>`).join('') : '');
   set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
   const race = live && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race);
