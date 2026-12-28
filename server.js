@@ -71,10 +71,11 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
   };
   // Every tabla in a room is different, and the first one to win is alone on its card. Numbers up to 100 are
   // left for the printed tablas. Someone who joins a running game gets one that has not won yet.
-  const seat = (p, r) => {
+  const seat = (p, r, want) => {
     const others = r ? r.players.filter(x => x.id !== p.id) : [], used = new Set(others.map(x => x.tabla));
     const running = r && r.status !== 'lobby' && r.status !== 'ended';
     const wins = running ? others.map(x => wonAt(x.tabla, r.deck, r.rule)) : [], first = Math.min(...wins.filter(x => x > r?.k));
+    if (want && !running && !used.has(want)) return { id: p.id, name: p.name, tabla: want, keep: true, marks: Array(16).fill(false), bad: 0 };
     let tabla, n = 0, at;
     do { tabla = randomInt(101, 10000); at = running ? wonAt(tabla, r.deck, r.rule) : 0; }
     while (used.has(tabla) || (running && n++ < 600 && (at <= r.k || at === first || (n < 300 && wins.includes(at)))));
@@ -132,8 +133,10 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     const here = new Map();
     for (const id of io.sockets.adapter.rooms.get(r.code) || []) { const d = io.sockets.sockets.get(id)?.data; if (d?.player && !d.tv) here.set(d.player.id, d.player); }
     if (!r.hostPlays) here.delete(r.host);
+    // A tabla someone chose stays theirs for the next round; the others get a new one
+    const kept = new Map(r.players.filter(p => p.keep).map(p => [p.id, p.tabla]));
     r.players = [];
-    for (const p of here.values()) r.players.push(seat(p, r));
+    for (const p of [...here.values()].sort((a, b) => kept.has(b.id) - kept.has(a.id))) r.players.push(seat(p, r, kept.get(p.id)));
     push(r);
     sendSeats(r);
   };
@@ -304,11 +307,22 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     });
 
     // ---- player ----
+    // With a number it is a choice, without one it is random
     on('swap', (d, r) => {
       const p = r?.players.find(x => x.id === s.data.player.id);
       if (!p || r.status !== 'lobby') say('La tabla se cambia antes de empezar.', "You can only change your tabla before the game starts.");
-      Object.assign(p, seat(p, r)); push(r);
+      if (d.tabla !== undefined) {
+        if (!int(d.tabla, 10000) || d.tabla <= 100) say('Escoge una tabla de la lista.', 'Choose a tabla from the list.');
+        if (r.players.some(x => x !== p && x.tabla === d.tabla)) say('Alguien más ya escogió esa tabla.', 'Someone else already chose that tabla.');
+      }
+      p.keep = false; Object.assign(p, seat(p, r, d.tabla)); push(r);
       return { me: mine(r, p.id) };
+    });
+    on('tablas', (d, r) => {
+      if (!r) say('Esa sala ya no existe.', 'That room no longer exists.');
+      const used = new Set(r.players.map(p => p.tabla)), out = new Set();
+      while (out.size < 6) { const n = randomInt(101, 10000); if (!used.has(n)) out.add(n); }
+      return { tablas: [...out] };
     });
     on('mark', (d, r) => {
       const p = r?.players.find(x => x.id === s.data.player.id);

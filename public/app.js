@@ -204,6 +204,7 @@ const paintRoom = () => {
   if (st === 'lobby' || st === 'countdown') { spoken = 0; shownK = -1; } else if (spoken < 0) spoken = room.k;
   paintVoice();
   $('#now').hidden = st === 'lobby';
+  if (st !== 'lobby' && dlg.open && dlg.querySelector('.pickt')) dlg.close();
   set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel lob">
     <div class="line"><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('')}</div><button data-a="invite">${t('Invitar', 'Invite')}</button></div>
     <div class="line">${mini(MINI[room.rule])}<p><b>${RN()[room.rule]}</b><br>${host ? t(`Una carta cada ${SPEEDS[room.speed]} segundos`, `A card every ${SPEEDS[room.speed]} seconds`) : t('Esperando a que empiece', 'Waiting for the host to start')}</p>${host ? `<button class="q" data-a="setup">${t('Cambiar', 'Change')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : ''}</div></div>`);
@@ -224,7 +225,7 @@ const paintRoom = () => {
   // The big button is always the next thing to do
   const over = st === 'ended', [act, label] = st === 'lobby' ? ['start', t('Empezar', 'Start')] : over ? (host ? ['again', t('Otra ronda', 'Another round')] : ['result', t('Ver resultado', 'See results')]) : ['claim', '¡Lotería!'];
   $('#lot').dataset.a = act; $('#lot').textContent = label; $('#lot').hidden = st === 'lobby' ? !host : !over && !seat;
-  const sw = $('#sw'); sw.hidden = !(st === 'lobby' && seat) && !(over && host); sw.dataset.a = over ? 'result' : 'swap'; sw.textContent = over ? t('Ver resultado', 'See results') : t('Cambiar tabla', 'New tabla');
+  const sw = $('#sw'); sw.hidden = !(st === 'lobby' && seat) && !(over && host); sw.dataset.a = over ? 'result' : 'pick'; sw.textContent = over ? t('Ver resultado', 'See results') : t('Escoger tabla', 'Choose tabla');
   sw.classList.toggle('grow', $('#lot').hidden); $('#mk').hidden = !seat || over;
   // organizer
   set($('#ctl'), host && live ? [
@@ -330,7 +331,13 @@ const A = {
     store.set('voz', voice); if (voice === '0') hush(); else say(['on'], t('Voz activada', 'Voice on')); paintVoice();
   },
   leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b, both(t('¿Seguro?', 'Sure?'), '?'))) return toast(t('Toca otra vez para salir.', 'Tap again to leave.')); await ask('leave'); hush(); winFx.pause(); endParty(); room = null; lock?.release?.(); showHome(); },
-  swap: async () => { seat = (await ask('swap')).me; paintRoom(); },
+  swap: async b => { seat = (await ask('swap', b.dataset.id ? { tabla: +b.dataset.id } : {})).me; dlg.close(); paintRoom(); },
+  pick: async () => {
+    const { tablas } = await ask('tablas'); if (room?.status !== 'lobby' || !seat) return;
+    const one = (id, now) => `<button class="q" data-a="${now ? 'close' : 'swap'}" data-id="${id}" aria-pressed="${!!now}"><span class="ptab" aria-hidden="true">${tablaFor(id).map(svg).join('')}</span><span>Tabla ${pad(id)}${now ? t(', la tuya', ', yours') : ''}</span></button>`;
+    dlg.innerHTML = `<div class="pickt"><h2>${t('Escoge tu tabla', 'Choose your tabla')}</h2><div class="row"><button data-a="swap">${t('Al azar', 'Random')}</button><button class="q" data-a="pick">${t('Ver otras', 'Show others')}</button></div><div class="ptabs">${one(seat.tabla, true)}${tablas.slice(0, 5).map(x => one(x)).join('')}</div><button class="q wide" data-a="close">${t('Cerrar', 'Close')}</button></div>`;
+    if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0;
+  },
   start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
   again: async () => { await ask('again'); if (dlg.open) dlg.close(); },
   // During a game shuffling starts over, so it asks first.

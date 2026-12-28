@@ -181,3 +181,19 @@ test('countdown before the first card, and shuffling starts over with clean tabl
   assert.deepEqual(r.players.map(p => p.tabla), tablas); assert.ok(b.seat.marks.every(x => !x));
   await wait(340); assert.equal(b.room.k, 1); assert.equal(mixed, 3);
 });
+
+test('players choose a tabla: no repeats, kept for the next round, random otherwise', async t => {
+  const { app, join, stop } = await boot({ unit: 1000 }); t.after(stop);
+  const a = await join('Ana'), b = await join('Beto', 'en'), { code } = await a.ask('create', { speed: 3, rule: 0 }); await b.ask('join', { code });
+  const { tablas } = await a.ask('tablas'); assert.equal(new Set(tablas).size, 6); assert.ok(tablas.every(x => x > 100 && x < 10000));
+  assert.equal((await a.ask('swap', { tabla: tablas[0] })).me.tabla, tablas[0]);
+  assert.equal((await b.ask('swap', { tabla: tablas[0] })).error, 'Someone else already chose that tabla.');
+  for (const tabla of [7, 10000, '500', -1, 1.5, null]) assert.ok((await b.ask('swap', { tabla })).error, String(tabla));
+  const before = app.rooms.get(code).players.find(p => p.name === 'Beto').tabla;
+  await a.ask('start'); assert.ok((await a.ask('swap', { tabla: tablas[1] })).error);
+  await a.ask('stop'); await a.ask('again');
+  const now = Object.fromEntries(app.rooms.get(code).players.map(p => [p.name, p.tabla]));
+  assert.equal(now.Ana, tablas[0]); assert.notEqual(now.Beto, before);
+  assert.notEqual((await a.ask('swap')).me.tabla, tablas[0]);
+  assert.equal(app.rooms.get(code).players.find(p => p.name === 'Ana').keep, undefined || false);
+});

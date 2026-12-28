@@ -110,3 +110,5 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 
 .one #now #pw,#now #pw{display:grid;grid-template-columns:auto;align-items:center}@media(min-width:700px){#pw .cnt{display:none}.one .pline{margin-bottom:6px}.one .pline .cnt{font-size:15px}}
 @media(max-width:699px){.pline .cnt{display:none}.one .pline{margin-bottom:3px}#now #pw{gap:4px;justify-items:end}#pw .cnt{font-size:13px}}
+/* Choosing a tabla */
+.pickt{display:grid;gap:12px}.pickt h2{margin:0}.ptabs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}.ptabs button{flex-direction:column;gap:6px;padding:7px;font-size:14px;border-color:var(--line)}.ptabs [aria-pressed=true]{background:var(--y);color:var(--k);border-color:var(--k)}.ptab{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;width:100%}.ptab .card{border-radius:3px}
