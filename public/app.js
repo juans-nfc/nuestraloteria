@@ -87,6 +87,11 @@ const boardHtml = rows => rows.length ? `<table><thead><tr><th></th><th>${t('Jug
 const raceHtml = max => [...room.players].sort((a, b) => a.need - b.need || b.marks - a.marks || a.name.localeCompare(b.name)).slice(0, max)
   .map(p => `<li class="${p.need < 2 ? 'hot' : ''}${p.on ? '' : ' off'}"><b>${esc(p.name)}${p.id === me?.id ? t(' (tú)', ' (you)') : ''}</b><span>${p.marks} ${p.marks === 1 ? t('marcada', 'marked') : t('marcadas', 'marked')}, ${p.need ? (p.need === 1 ? t('falta 1', '1 to go') : t('faltan ', '') + p.need + t('', ' to go')) : t('¡completa!', 'complete!')}</span><i><u style="width:${p.marks / 16 * 100}%"></u></i></li>`).join('');
 
+// QR code with the invitation link of the current room
+let qr = '', qrFor = '';
+const needQr = then => { if (qrFor === room.code) return; const code = qrFor = room.code; qr = ''; socket.emit('qrcode', { url: link('/j/') }, r => { if (room?.code !== code) return; qr = r?.svg || ''; if (!qr) qrFor = ''; then(); }); };
+const qrImg = () => qr ? `<img class="qr" src="${qr}" alt="${t('Código QR para entrar a la sala', 'QR code to join the room')}">` : '';
+
 // ---------- login ----------
 const showLogin = () => {
   mode = 'login'; room = seat = null;
@@ -124,7 +129,7 @@ const loadHist = () => run(async () => {
 const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
 const roomShell = () => {
   mode = 'room';
-  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><span class="d">${esc(room.code)}</span><button class="q" data-a="invite" id="inv">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
+  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
   <div id="lobby"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
@@ -203,20 +208,19 @@ const showTvStart = () => {
   mode = 'tvstart';
   app.innerHTML = `<main><div class="top"><span class="d"></span>${langBtn()}</div><h1>${t('Lotería en la tele', 'Lotería on TV')}</h1><form class="panel" data-f="tv"><h2>${t('Código de la sala', 'Room code')}</h2><div class="row"><input id="code" class="code" maxlength="4" value="${esc(wanted)}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off" autofocus><button>${t("Abrir pantalla", "Open screen")}</button></div><p class="sm">${t("Este botón también activa la voz y la pantalla completa.", "This button also turns on the voice and full screen.")}</p></form></main>`;
 };
-let qr = '', qrFor = '';
 const paintTv = () => {
   if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${langBtn()}</header><div class="stage" id="stage"></div><div class="bar" id="bar"></div></div><div id="tw"></div>`; spoken = room.k; shownK = -1; }
   paintVoice();
   const st = room.status, k = room.k, x = room.called[k - 1];
   period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
-  $('#th').textContent = k ? `${k} ${t('de', 'of')} ${DECK}. ${RN()[room.rule]}. ${t('Sala', 'Room')} ${room.code}` : RN()[room.rule];
-  if (qrFor !== room.code) { qrFor = room.code; socket.emit('qrcode', { url: link('/j/') }, r => { qr = r.svg || ''; if (room.status === 'lobby') paintTv(); }); }
+  $('#th').textContent = k ? `${k} ${t('de', 'of')} ${DECK}. ${RN()[room.rule]}` : RN()[room.rule];
+  needQr(() => mode === 'tv' && paintTv());
   if (st === 'lobby' || !k) {
     shownK = -1; spoken = 0;
-    set($('#stage'), `<div class="big">${qr ? `<img src="${qr}" alt="QR">` : ''}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
+    set($('#stage'), `<div class="big">${qrImg()}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
   } else {
-    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div><ul class="race" id="tvp"></ul></div>`);
-    set($('#tvp'), raceHtml(8));
+    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para entrar', 'Scan to join')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
+    set($('#tvp'), raceHtml(6));
     $('#tvr').textContent = st === 'claim' ? names(room.claims) + t(' cantó ¡Lotería!', ' called ¡Lotería!') : st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
   }
@@ -259,7 +263,7 @@ const A = {
     await ask('marker', { marker: b.dataset.id }); me.marker = b.dataset.id; dlg.close();
     document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
   },
-  invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); },
+  invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2><div id="dqr">${qrImg()}</div>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); needQr(() => { if ($('#dqr')) $('#dqr').innerHTML = qrImg(); }); },
   share: () => navigator.share({ text: invite() }).catch(() => {}),
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
   close: () => dlg.close(), result: () => showEnd(),
