@@ -1,4 +1,5 @@
 import { C as ES, EN, svg as draw, BACK } from '/cards.js';
+import { MARKERS, markerSvg } from '/markers.js';
 import { DECK, SPEEDS, RULES, RULE_HELP, WIN_POINTS, tablaFor, pad } from '/game.js';
 
 const $ = q => document.querySelector(q), app = $('#app'), dlg = $('#dlg');
@@ -86,7 +87,7 @@ const roomShell = () => {
   app.innerHTML = `<main><div class="top"><span class="d">${esc(room.code)}</span><button class="q" data-a="invite">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
   <div id="lobby"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
-  <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="tabla"></div><button class="lot" data-a="claim" id="lot">¡Lotería!</button>
+  <div class="info"><span id="tn"></span><button class="q" data-a="markers" id="mk"></button><span id="rl"></span></div><div id="tabla"></div><button class="lot" data-a="claim" id="lot">¡Lotería!</button>
   <div class="panel" id="ctl"></div>
   <div class="panel"><h2>${t('Mensajes', 'Messages')}</h2><div class="chat" id="chat"></div><form class="say" data-f="chat"><input id="msg" maxlength="200" placeholder="${t('Escribe a la sala', 'Message the room')}" aria-label="${t('Mensaje', 'Message')}" autocomplete="off"><button>${t('Enviar', 'Send')}</button></form>
   <div class="quick">${t(['¡Ya casi!', '¡Me falta una!', '¡Apúrenle!', '¡Otra, otra!'], ['Almost there!', 'One more!', 'Hurry up!', 'Another round!']).map(x => `<button class="q" data-a="quick">${x}</button>`).join('')}</div></div>
@@ -121,8 +122,9 @@ const paintRoom = () => {
   $('#tn').textContent = seat ? 'Tabla ' + pad(seat.tabla) : t("Sin tabla", "No tabla");
   if (seat && drawn !== seat.tabla) {
     drawn = seat.tabla;
-    $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}</button>`).join('');
+    $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}<span class="mk">${markerSvg(me.marker, i)}</span></button>`).join('');
   }
+  $('#mk').hidden = !seat; set($('#mk'), `${markerSvg(me.marker)}<span>${t('Ficha', 'Marker')}</span>`);
   $('#lot').textContent = st === 'lobby' ? t("Cambiar tabla", "New tabla") : '¡Lotería!'; $('#lot').dataset.a = st === 'lobby' ? 'swap' : 'claim';
   $('#lot').disabled = st === 'ended' || room.claims.some(c => c.id === me.id);
   // organizer
@@ -211,6 +213,14 @@ const A = {
   logout: async () => { await ask('logout', { token: store.get('token') }); store.set('token', null); me = null; showLogin(); },
   board: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); loadBoard(!!b.dataset.m); },
   void: async b => { if (!twice(b)) return; await ask('void', { id: +b.dataset.id }); loadHist(); loadBoard($('.tabs [aria-pressed=true]').dataset.m === '1'); },
+  markers: () => {
+    dlg.innerHTML = `<h2>${t('¿Con qué marcas tu tabla?', 'What do you mark with?')}</h2><div class="picks">${Object.entries(MARKERS).map(([id, m]) => `<button class="q" data-a="marker" data-id="${id}" aria-pressed="${id === (me.marker || 'bean')}">${markerSvg(id)}<span>${t(m[0], m[1])}</span></button>`).join('')}</div><button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`;
+    dlg.showModal();
+  },
+  marker: async b => {
+    await ask('marker', { marker: b.dataset.id }); me.marker = b.dataset.id; dlg.close();
+    document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
+  },
   invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); },
   share: () => navigator.share({ text: invite() }).catch(() => {}),
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },

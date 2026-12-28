@@ -24,13 +24,16 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, json TEXT NOT NULL, updated INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS games_ended ON games(ended);
   `);
+  // Databases made before players could choose a marker
+  if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === 'marker')) db.exec('ALTER TABLE players ADD COLUMN marker TEXT');
   const q = {
     byKey: db.prepare('SELECT * FROM players WHERE key = ?'),
     add: db.prepare('INSERT INTO players(id, name, key, pin, created) VALUES(?,?,?,?,?)'),
     claim: db.prepare('UPDATE players SET pin = ? WHERE id = ?'),
     lang: db.prepare('UPDATE players SET lang = ? WHERE id = ?'),
+    marker: db.prepare('UPDATE players SET marker = ? WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions VALUES(?,?,?)'),
-    session: db.prepare('SELECT p.id, p.name, p.lang FROM sessions s JOIN players p ON p.id = s.player WHERE s.token = ?'),
+    session: db.prepare('SELECT p.id, p.name, p.lang, p.marker FROM sessions s JOIN players p ON p.id = s.player WHERE s.token = ?'),
     dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
     addGame: db.prepare('INSERT INTO games(code, ended, rule, cards, host, by_host) VALUES(?,?,?,?,?,?)'),
     addResult: db.prepare('INSERT INTO results VALUES(?,?,?,?)'),
@@ -60,10 +63,11 @@ export function openDb(file) {
       else if (!checkPin(pin, p.pin)) return null;
       const token = randomBytes(32).toString('base64url');
       q.addSession.run(sha(token), p.id, Date.now());
-      return { token, player: { id: p.id, name: p.name, lang: p.lang || null } };
+      return { token, player: { id: p.id, name: p.name, lang: p.lang || null, marker: p.marker || null } };
     },
     resume: token => { const p = q.session.get(sha(token)); return p ? { ...p } : null; },
     setLang: (id, lang) => q.lang.run(lang, id),
+    setMarker: (id, m) => q.marker.run(m, id),
     logout: token => q.dropSession.run(sha(token)),
     ensure(name) { const p = q.byKey.get(nameKey(name)); return p ? { id: p.id, name: p.name } : newPlayer(name); },
     saveGame(g, results) {

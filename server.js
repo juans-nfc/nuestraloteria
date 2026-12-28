@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { openDb } from './db.js';
+import { MARKERS } from './public/markers.js';
 import { DECK, SPEEDS, RULES, WIN_POINTS, PLAY_POINTS, FALSE_CLAIM, MAX_FALSE, shuffle, tablaFor, winningCells, wonAt } from './public/game.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
@@ -178,6 +179,10 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
       s.data.lang = d.lang === 'en' ? 'en' : 'es';
       if (s.data.player) db.setLang(s.data.player.id, s.data.lang);
     }, { auth: false });
+    on('marker', d => {
+      if (typeof d.marker !== 'string' || !Object.hasOwn(MARKERS, d.marker)) say('Escoge una ficha de la lista.', 'Choose a marker from the list.');
+      db.setMarker(s.data.player.id, d.marker);
+    });
     on('logout', d => { leave(true); if (typeof d.token === 'string') db.logout(d.token); s.data.player = null; });
 
     on('create', d => {

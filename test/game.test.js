@@ -103,3 +103,16 @@ test('the TV can start, pause, resume, advance and replay, but not award or chan
   await a.ask('stop'); await tv.ask('again'); assert.equal(a.room.status, 'lobby'); assert.equal(a.room.players.length, 2);
   await stop();
 });
+
+test('markers are saved per player, and an older database is upgraded', async () => {
+  const file = `/tmp/lot-m-${process.pid}.db`, { DatabaseSync } = await import('node:sqlite');
+  const old = new DatabaseSync(file);
+  old.exec("CREATE TABLE players(id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, pin TEXT, created INTEGER NOT NULL, lang TEXT); INSERT INTO players VALUES('p1','Ana','ana',NULL,1,'es')");
+  old.close();
+  const { join, stop } = await boot({ dbFile: file }), a = await join('Ana');
+  assert.equal(a.login.player.id, 'p1'); assert.equal(a.login.player.marker, null);
+  assert.ok((await a.ask('marker', { marker: 'corn' })).ok);
+  for (const marker of ['<b>', 'constructor', 5, null]) assert.ok((await a.ask('marker', { marker })).error);
+  assert.equal((await a.ask('resume', { token: a.login.token })).player.marker, 'corn');
+  await stop();
+});
