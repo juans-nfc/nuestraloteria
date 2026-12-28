@@ -328,6 +328,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     });
     // ---- records ----
     on('board', d => { if (!s.data.player && !room()) say('Entra primero.', "Sign in first."); const n = new Date(); return { rows: db.board(d.month ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0) }; }, { auth: false });
+    on('stats', () => db.stats(s.data.player.id));
     on('history', () => ({ games: db.history() }));
     on('void', d => {
       const g = int(d.id, Number.MAX_SAFE_INTEGER) && db.game(d.id);

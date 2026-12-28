@@ -40,6 +40,7 @@ test('full game: calling, marking, false claim, winner, points', async () => {
   assert.equal(tv.room.status, 'ended');
   const { rows } = await b.ask('board', {});
   assert.deepEqual(rows.map(r => [r.name, r.points, r.wins]), [['Ana', 12, 1], ['Beto', 0, 0]]);
+  assert.deepEqual(await a.ask('stats'), { ok: true, games: 1, wins: 1 }); assert.deepEqual(await b.ask('stats'), { ok: true, games: 1, wins: 0 });
   // next round gives new seats, and the record can be removed by its host only
   await a.ask('again'); await wait(20);
   assert.equal(b.room.status, 'lobby'); assert.ok(b.seat.marks.every(x => !x));

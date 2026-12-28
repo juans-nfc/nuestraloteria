@@ -16,7 +16,7 @@ const fxText = () => t('Sonidos: ', 'Sounds: ') + (sounds ? t('sí', 'on') : t('
 // Top bar buttons: words where there is room, an icon or a short form on phones
 const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const both = (long, short) => `<span class="w">${long}</span><span class="n" aria-hidden="true">${short}</span>`;
-const langBtn = () => `<button type="button" class="q" data-a="lang" aria-label="${t('English', 'Español')}">${both(t('English', 'Español'), t('EN', 'ES'))}</button>`;
+const langBtn = () => `<button type="button" class="q" data-a="lang" aria-label="${t('Idioma: español. Cambiar a inglés', 'Language: English. Switch to Spanish')}">${both(t('Español', 'English'), t('ES', 'EN'))}</button>`;
 const fxInner = () => both(fxText(), icon('<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>' + (sounds ? '<path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9.5l5 5M22 9.5l-5 5"/>')));
 const fxBtn = () => `<button type="button" class="q" data-a="fx" aria-label="${fxText()}">${fxInner()}</button>`;
 const useLang = l => { lang = l === 'en' ? 'en' : 'es'; store.set('lang', lang); document.documentElement.lang = lang; socket.auth.lang = lang; };
@@ -107,7 +107,6 @@ const speedHtml = sel => `<label>${t("Cada carta", "Each card")}<select id="spee
 const rule = () => +(app.querySelector('[name=rule]:checked')?.value ?? 0);
 const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
-const boardHtml = rows => rows.length ? `<table><thead><tr><th></th><th>${t('Jugador', 'Player')}</th><th>${t('Ganadas', 'Won')}</th><th>${t('Puntos', 'Points')}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === me?.id ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.wins} ${t('de', 'of')} ${r.games}</td><td class="p">${r.points}</td></tr>`).join('')}</tbody></table>` : t("<p>Todavía no hay partidas. ¡Estrenen la tabla!</p>", "<p>No games yet. Be the first!</p>");
 
 // Everyone's progress, closest to winning first
 const raceHtml = max => [...room.players].sort((a, b) => a.need - b.need || b.marks - a.marks || a.name.localeCompare(b.name)).slice(0, max)
@@ -141,23 +140,13 @@ const showLogin = () => {
 // ---------- home ----------
 const showHome = async () => {
   mode = 'home'; room = seat = null; history.replaceState(null, '', '/');
-  app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)}</span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
+  app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)} <span id="rec"></span></span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
   <form class="panel" data-f="join"><h2>${t("Entrar a una sala", "Join a room")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
-  <form class="panel" data-f="create"><h2>${t('Crear una sala', 'Create a room')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}</div>
-  <label class="chk"><input type="checkbox" id="play" checked>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt">${t('Crear sala', 'Create room')}</button></form>
-  <div class="panel"><h2>${t('Puntos', 'Points')}</h2><div class="tabs"><button data-a="board" data-m="1" aria-pressed="true">${t('Este mes', 'This month')}</button><button data-a="board" data-m="" aria-pressed="false">${t("Desde siempre", "All time")}</button></div><div id="board"></div>
-  <p class="sm">${t("Jugar da 1 punto. Ganar da los puntos de la regla, más 1 por cada otro jugador. Gritar ¡Lotería! sin tenerla quita 1.", "Playing earns 1 point. Winning earns the points for that rule, plus 1 for every other player. Calling ¡Lotería! without having it costs 1.")}</p></div>
-  <div class="panel"><h2>${t('Partidas', 'Games')}</h2><div id="hist"></div></div><p class="mt"><a class="btn q wide" href="/tablas.pdf" target="_blank">${t("Tablas para imprimir", "Printable tablas")}</a></p></main>`;
-  loadBoard(true); loadHist();
+  <form class="panel" data-f="create"><h2>${t('Empezar un juego', 'Start a game')}</h2>${rulesHtml(+(store.get('rule') || 0))}<div class="row">${speedHtml(+(store.get('speed') || 1))}</div>
+  <button class="wide mt">${t('Empezar', 'Start')}</button></form>
+  <p class="mt"><a class="btn q wide" href="/tablas.pdf" target="_blank">${t("Tablas para imprimir", "Printable tablas")}</a></p></main>`;
+  run(async () => { const { wins, games } = await ask('stats'); if ($('#rec')) { $('#rec').textContent = `(${wins}/${games})`; $('#rec').title = t(`${wins} ganados de ${games} jugados`, `${wins} won of ${games} played`); } });
 };
-const loadBoard = m => run(async () => { const { rows } = await ask('board', { month: m }); if ($('#board')) $('#board').innerHTML = boardHtml(rows); });
-const loadHist = () => run(async () => {
-  const { games } = await ask('history'); if (!$('#hist')) return;
-  $('#hist').innerHTML = games.length ? games.map(g => {
-    const w = g.results.filter(r => r.won), day = new Date(g.ended).toLocaleString(t('es-MX', 'en-US'), { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    return `<div class="game"><div><b>${w.length ? t('Ganó ', 'Winner: ') + esc(names(w)) : t('Sin ganador', 'No winner')}</b><br><span class="sm">${esc(day)}. ${RN()[g.rule]}, ${g.cards} ${t('cartas', 'cards')}.<br>${g.results.map(r => `${esc(r.name)} ${r.points > 0 ? '+' : ''}${r.points}`).join(', ')}</span></div>${g.host === me.id ? `<button class="q" data-a="void" data-id="${g.id}">${t('Borrar', 'Delete')}</button>` : ''}</div>`;
-  }).join('') : t("<p>Aquí saldrán las partidas terminadas.</p>", "<p>Finished games will show up here.</p>");
-});
 
 // ---------- room ----------
 const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
@@ -189,7 +178,7 @@ const paintRoom = () => {
   paintVoice();
   $('#now').hidden = st === 'lobby';
   set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel"><h2>${t("Invita a tus amigos", "Invite your friends")}</h2>${inviteHtml()}</div>
-    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><label class="chk"><input type="checkbox" id="play"${room.players.some(p => p.id === me.id) ? ' checked' : ''}>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button><button type="button" class="q wide mt" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
+    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button><button type="button" class="q wide mt" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
   if (st !== 'lobby') {
     nowPlaying(); const x = room.called[room.k - 1];
     $('#nm').textContent = st === 'countdown' ? t('¡Prepárense!', 'Get ready!') : room.k ? card(x).name : t("Sin cartas", "No cards");
@@ -287,8 +276,6 @@ const A = {
     await ask('lang', { lang });
   },
   logout: async () => { await ask('logout', { token: store.get('token') }); store.set('token', null); me = null; showLogin(); },
-  board: b => { b.parentNode.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); loadBoard(!!b.dataset.m); },
-  void: async b => { if (!twice(b)) return; await ask('void', { id: +b.dataset.id }); loadHist(); loadBoard($('.tabs [aria-pressed=true]').dataset.m === '1'); },
   markers: () => {
     dlg.innerHTML = `<h2>${t('¿Con qué marcas tu tabla?', 'What do you mark with?')}</h2><div class="picks">${Object.entries(MARKERS).map(([id, m]) => `<button class="q" data-a="marker" data-id="${id}" aria-pressed="${id === (me.marker || 'bean')}">${markerSvg(id)}<span>${t(m[0], m[1])}</span></button>`).join('')}</div><button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`;
     dlg.showModal();
@@ -325,7 +312,7 @@ const A = {
 const F = {
   login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
   join: async () => enterRoom(await ask('join', { code: $('#code').value })),
-  create: async () => { const o = { rule: rule(), speed: +$('#speed').value, play: $('#play').checked }; store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
+  create: async () => { const o = { rule: rule(), speed: +$('#speed').value }; store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
   check: async () => { const s = $('#ctab').value.trim(); if (!/^\d{1,4}$/.test(s)) return toast(t("Escribe el número de la tabla.", "Enter the tabla number.")); const { at } = await ask('check', { tabla: +s }); $('#cres').textContent = at ? `${t('Sí ganó, con la carta', 'Yes, it won with card')} ${at}: ${card(room.called[at - 1]).name}.` : t("Todavía no gana.", "Not a winner yet."); },
   award: () => ask('award', { name: $('#wname').value }),
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(['hi'], t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
@@ -345,7 +332,6 @@ document.addEventListener('submit', e => { e.preventDefault(); const f = e.targe
 document.addEventListener('change', e => {
   if (mode !== 'room') return;
   if (e.target.name === 'rule' || e.target.id === 'speed') run(() => ask('settings', { rule: rule(), speed: +$('#speed').value }));
-  if (e.target.id === 'play') run(async () => { seat = (await ask('seat', { play: e.target.checked })).me; paintRoom(); });
 });
 
 loadClips();
