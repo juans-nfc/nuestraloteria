@@ -11,7 +11,7 @@ import { MARKERS } from './public/markers.js';
 import { DECK, SPEEDS, RULES, WIN_POINTS, PLAY_POINTS, FALSE_CLAIM, MAX_FALSE, shuffle, tablaFor, winningCells, wonAt, missing } from './public/game.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
 

@@ -12,6 +12,7 @@ const svg = i => draw(i, lang === 'en');
 const RN = () => t(RULES, ['Line', 'Corners or center', 'Any of those', 'Full card']);
 const RH = () => t(RULE_HELP, ['Four in a row: across, down or diagonal.', 'The four corners or the four in the center.', 'A line, the four corners or the four in the center.', 'All 16 cards on the tabla.']);
 const names = a => a.map(x => x.name).join(t(' y ', ' and '));
+const fxText = () => t('Sonidos: ', 'Sounds: ') + (sounds ? t('sí', 'on') : t('no', 'off'));
 const langBtn = () => `<button type="button" class="q" data-a="lang">${t('English', 'Español')}</button>`;
 const useLang = l => { lang = l === 'en' ? 'en' : 'es'; store.set('lang', lang); document.documentElement.lang = lang; socket.auth.lang = lang; };
 const socket = io({ transports: ['websocket', 'polling'], auth: { lang } });
@@ -34,11 +35,21 @@ const NAMES = { esm: 'Jorge', esf: 'Dalia', enm: 'Guy', enf: 'Jenny' };
 let clips = {}; const loadClips = () => fetch('/voice/index.json').then(r => r.json()).then(r => { clips = r; paintVoice(); }).catch(() => {});
 const paintVoice = () => { if ($('#voz')) $('#voz').textContent = t('Voz: ', 'Voice: ') + (!speaks() ? t('no', 'off') : clips[lang + who()] ? NAMES[lang + who()] : t('sí', 'on')); };
 // One audio element, started by a tap, so phones let it keep playing afterwards.
+const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 const audio = new Audio(); let unlocked = false, turn = 0;
+// Effects: a tap when a card is marked, a fanfare when someone calls lotería. They have their own switch.
+let sounds = store.get('fx') !== '0', cheerEnd = 0;
+const fx = { mark: '', win: '' };
+for (const k in fx) fetch(`/sounds/${k}.mp3`).then(r => r.blob()).then(b => { const f = new FileReader(); f.onload = () => { fx[k] = f.result; }; f.readAsDataURL(b); }).catch(() => {});
+const markFx = new Audio(), winFx = new Audio();
+const ding = () => { if (!sounds || !fx.mark) return; if (!markFx.src) markFx.src = fx.mark; markFx.currentTime = 0; markFx.play().catch(() => {}); };
+const cheer = () => { if (!sounds || !fx.win) return; hush(); winFx.src = fx.win; cheerEnd = Date.now() + 2000; winFx.play().catch(() => {}); };
+const announce = w => setTimeout(() => { if (room?.status === 'ended') say(['win'], '¡Lotería!', t('Ganó ', 'The winner is ') + names(w)); }, Math.max(0, cheerEnd - Date.now()));
 const unlock = () => {
-  if (unlocked || !speaks()) return;
+  if (unlocked) return;
   unlocked = true;
-  if (!audio.src) { audio.src = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA=='; audio.play().catch(() => { unlocked = false; }); }
+  if (!winFx.src) { winFx.src = SILENCE; winFx.play().catch(() => { unlocked = false; winFx.removeAttribute('src'); }); }
+  if (!audio.src) { audio.src = SILENCE; audio.play().catch(() => {}); }
 };
 for (const ev of ['click', 'keydown']) document.addEventListener(ev, unlock, true);
 const hush = () => { turn++; audio.onended = audio.onerror = null; audio.pause(); window.speechSynthesis?.cancel(); };
@@ -120,7 +131,7 @@ const roomShell = () => {
   <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="fit"><div id="tabla"></div></div>
   <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
   <div class="panel" id="ctl"></div>
-  <div class="panel"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div><div class="mt">${langBtn()}</div></div></div></main>`;
+  <div class="panel"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div><div class="row mt">${langBtn()}<button class="q" data-a="fx">${fxText()}</button></div></div></div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const nowPlaying = () => {
@@ -170,7 +181,7 @@ const paintRoom = () => {
   const race = live && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race); $('#inroom').hidden = !!race;
   set($('#race'), race); set($('#strip'), race);
-  if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) say(['win'], '¡Lotería!', t('Ganó ', 'The winner is ') + names(room.end.winners)); } shownEnd = room.end; }
+  if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
   if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
 };
 const inviteHtml = () => {
@@ -222,7 +233,7 @@ const paintTv = () => {
       shownEnd = room.end; const w = room.end.winners, col = ['#e2186c', '#19a89d', '#1668b0', '#23935a', '#f3722c'];
       $('#tw').innerHTML = `<div class="tvwin">${w.length ? [...Array(40).keys()].map(i => `<i class="cf" style="left:${i * 2.5}%;background:${col[i % 5]};animation-duration:${3 + i * 7 % 5 * .6}s;animation-delay:-${i * 13 % 40 / 8}s"></i>`).join('') : ''}<h1>${w.length ? '¡Lotería!' : t('Nadie ganó', 'Nobody won')}</h1><div class="d">${esc(names(w))}</div>${w.length && room.end.scored ? `<p>+${w[0].points} ${t('puntos', 'points')}</p>` : ''}<p id="top"></p><button data-a="again">${t('Otra ronda', 'Another round')}</button></div>`;
       $('#tw button').focus({ preventScroll: true });
-      if (w.length) say(['win'], '¡Lotería!', t('Ganó ', 'The winner is ') + names(w));
+      if (w.length) announce(w);
       run(async () => { const { rows } = await ask('board', { month: true }); if ($('#top') && rows.length) $('#top').textContent = t("Este mes: ", "This month: ") + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} ${r.points}`).join('   '); });
     }
   } else { $('#tw').innerHTML = ''; shownEnd = null; }
@@ -252,6 +263,7 @@ const A = {
   share: () => navigator.share({ text: invite() }).catch(() => {}),
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
   close: () => dlg.close(), result: () => showEnd(),
+  fx: b => { sounds = !sounds; store.set('fx', sounds ? '1' : '0'); b.textContent = fxText(); ding(); },
   voice: () => {
     const both = clips[lang + 'm'] && clips[lang + 'f'], now = speaks() ? who() : '0';
     voice = both ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
@@ -266,7 +278,7 @@ const A = {
     const i = +b.dataset.i, on = !seat.marks[i], paint = v => { seat.marks[i] = v; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); };
     if (room.status === 'lobby' || room.status === 'ended') return;
     if (on && !room.called.includes(tablaFor(seat.tabla)[i])) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return toast(card(tablaFor(seat.tabla)[i]).name + t(" todavía no sale.", " hasn't come up yet.")); }
-    paint(on); try { await ask('mark', { i, on }); } catch (e) { paint(!on); throw e; }
+    paint(on); if (on) ding(); try { await ask('mark', { i, on }); } catch (e) { paint(!on); throw e; }
   },
   claim: async () => { const r = await ask('claim'); if (!r.won) toast(`${t('Todavía no la tienes.', 'Not yet.')} ${RH()[room.rule]} ${t('Pierdes 1 punto.', 'You lose 1 point.')}`); },
 };
@@ -299,7 +311,10 @@ document.addEventListener('change', e => {
 loadClips();
 // ---------- connection ----------
 const arrive = async () => { if (wanted) { try { return enterRoom(await ask('join', { code: wanted })); } catch (e) { wanted = ''; toast(e.message); } } showHome(); };
-socket.on('room', r => { room = r; if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
+socket.on('room', r => {
+  const was = room?.code === r.code ? room.status : ''; room = r;
+  if ((r.status === 'claim' && was && was !== 'claim') || (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused'))) cheer();
+  if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
 socket.on('me', m => { seat = m; if (mode === 'room') paintRoom(); });
 socket.on('connect', () => run(async () => {
   if (isTv) { if (mode === 'tv') await ask('watch', { code: room.code }); else showTvStart(); return; }
