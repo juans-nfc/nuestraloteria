@@ -1,4 +1,4 @@
-"""Makes the two sound effects from scratch (needs numpy and ffmpeg)."""
+"""Makes the sound effects from scratch (needs numpy and ffmpeg)."""
 import subprocess, sys
 import numpy as np
 SR = 44100
@@ -33,3 +33,71 @@ for k in range(13):
     x = t(.05); put(mix, k * .15, .16 * np.diff(r.normal(size=len(x) + 1)) * np.exp(-70 * x))
 mix *= np.minimum(1, (2.1 - t(2.1)) / .25)
 save(mix, "public/sounds/win.mp3")
+
+rng = np.random.default_rng(7)
+def lowpass(x, hz):  # smooth roll-off in the frequency domain
+    f = np.fft.rfftfreq(len(x), 1 / SR); return np.fft.irfft(np.fft.rfft(x) / (1 + (f / hz) ** 4), len(x))
+def highpass(x, hz): return x - lowpass(x, hz)
+def room(x, d=.7, wet=.22):
+    n = int(SR * d); h = rng.normal(size=n) * np.exp(-6 * np.arange(n) / n); h /= np.sqrt((h ** 2).sum())
+    m = len(x) + n; return x + wet * np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(h, m), m)[:len(x)]
+
+# Countdown: a drum hit for 3, 2 and 1
+x = t(.35); mix = np.sin(2 * np.pi * (150 * x + 9 * (1 - np.exp(-30 * x)))) * np.exp(-11 * x)
+mix += .5 * np.sin(2 * np.pi * 880 * x) * np.exp(-22 * x) + .25 * highpass(rng.normal(size=len(x)), 1500) * np.exp(-60 * x)
+save(mix, "public/sounds/tick.mp3")
+
+# Shuffle: two riffles of cards and a tap on the table
+mix = np.zeros(int(SR * 1.4))
+for start in (0, .55):
+    for k in range(26):
+        x = t(.03); put(mix, start + .43 * (k / 26) ** .85, (.5 + .5 * rng.random()) * highpass(rng.normal(size=len(x)), 1200 + 60 * k) * np.exp(-190 * x))
+x = t(.12); put(mix, 1.12, 3 * lowpass(rng.normal(size=len(x)), 900) * np.exp(-45 * x))
+save(mix, "public/sounds/shuffle.mp3")
+
+# Party: fanfare, a softer stretch while the winner is announced, then the big finish
+N = dict(zip("C Cs D Ds E F Fs G Gs A As B".split(), range(12)))
+def hz(n): return 440 * 2 ** ((N[n[:-1]] + 12 * (int(n[-1]) + 1) - 69) / 12)
+def pluck(f, d, bright=.5):
+    n = int(SR / f); buf = rng.uniform(-1, 1, n); buf = bright * buf + (1 - bright) * np.roll(buf, 1); out = np.empty(int(SR * d))
+    for i in range(0, len(out), n):
+        out[i:i + n] = buf[:len(out) - i]; buf = .497 * (buf + np.roll(buf, 1))
+    return out * np.minimum(1, (d - t(d)[:len(out)]) / .03)
+D = 9.6; mel, band, crowd, boom = (np.zeros(int(SR * D)) for _ in range(4))
+def duo(at, d, hi, lo): put(mel, at, .5 * brass(hz(hi), d)); put(mel, at + .006, .4 * brass(hz(lo) * 1.003, d))
+def strum(at, chord, up=False):
+    for i, n in enumerate(reversed(chord) if up else chord): put(band, at + .009 * i, .32 * pluck(hz(n), .22, .8))
+def bass(at, n): put(band, at, 1.1 * pluck(hz(n), .5, .15)); x = t(.4); put(band, at, .55 * np.sin(2 * np.pi * hz(n) * x) * np.exp(-6 * x))
+CH = {"C": ["G3", "C4", "E4", "G4", "C5"], "G": ["G3", "B3", "D4", "F4", "B4"], "F": ["A3", "C4", "F4", "A4", "C5"]}
+B = {"C": ("C2", "G2"), "G": ("G2", "D2"), "F": ("F2", "C2")}
+for at, d, hi, lo in ((0, .12, "G4", "E4"), (.15, .12, "G4", "E4"), (.3, .12, "G4", "E4"), (.45, .27, "C5", "G4"), (.75, .12, "E5", "C5"), (.9, .27, "G5", "E5"), (1.2, .12, "E5", "C5"), (1.35, 1.0, "G5", "E5")): duo(at, d, hi, lo)
+for at in (0, .45, .9, 1.35): bass(at, "C2"); strum(at, CH["C"])
+e8, T0 = .15, 2.4                                    # 6/8, one bar = .9 s
+for bar, ch in enumerate(["C", "G", "C", "F", "G", "C"]):
+    b = T0 + bar * .9; bass(b, B[ch][0]); bass(b + 3 * e8, B[ch][1])
+    for k in (1, 2, 4, 5): strum(b + k * e8, CH[ch], k in (2, 5))
+    for k in range(6): x = t(.05); put(band, b + k * e8, (.5 if k % 3 == 0 else .28) * highpass(rng.normal(size=len(x)), 4000) * np.exp(-75 * x))
+full = T0 + 2.7
+for k, d, hi, lo in ((0, 1, "A5", "F5"), (1, 1, "G5", "E5"), (2, 1, "A5", "F5"), (3, 2, "C6", "A5"), (5, 1, "A5", "F5"),
+                     (6, 1, "G5", "D5"), (7, 1, "F5", "D5"), (8, 1, "D5", "B4"), (9, 1, "G5", "D5"), (10, 1, "A5", "F5"), (11, 1, "B5", "G5"),
+                     (12, 1, "C6", "G5"), (13, 1, "G5", "E5"), (14, 1, "E5", "C5"), (15, 1, "G5", "E5")): duo(full + k * e8, d * e8 * .92, hi, lo)
+end = full + 16 * e8
+duo(end, 1.25, "C6", "G5"); put(mel, end, .35 * brass(hz("E5"), 1.25)); bass(end, "C2"); strum(end, CH["C"])
+for at in (0, 1.35, full, end):                      # cymbals
+    x = t(1.4); put(band, at, .5 * highpass(rng.normal(size=len(x)), 5000) * np.exp(-3.4 * x))
+for _ in range(1500):                                # applause
+    at = rng.uniform(.3, D - .1); x = t(.012); put(crowd, at, rng.uniform(.15, .6) * rng.normal(size=len(x)) * np.exp(-330 * x))
+crowd = highpass(lowpass(crowd, 4200), 500)
+for _ in range(34):                                  # people cheering
+    at, d = rng.choice([rng.uniform(.4, 2.6), rng.uniform(4.6, D - 1.6)]), rng.uniform(.6, 1.4); x = t(d); u = x / d
+    f = rng.uniform(260, 560) * (1 + .45 * np.sin(np.pi * u ** .7)) * (1 + .012 * np.sin(2 * np.pi * rng.uniform(5, 7) * x)); ph = 2 * np.pi * np.cumsum(f) / SR
+    put(crowd, at, .13 * sum(np.sin(k * ph) / k for k in (1, 2, 3, 4)) * np.sin(np.pi * u) ** .6)
+for at in (1.35, 5.0, 6.3, 7.5, 8.0):                # fireworks: whistle, bang, crackle
+    x = t(.55); put(boom, at - .55, .12 * np.sin(2 * np.pi * np.cumsum(900 + 1900 * (x / .55) ** 1.5) / SR) * (x / .55))
+    x = t(.9); put(boom, at, 1.5 * lowpass(rng.normal(size=len(x)), 420) * np.exp(-6 * x))
+    for _ in range(28): y = t(.01); put(boom, at + .15 + rng.exponential(.25), .3 * rng.random() * highpass(rng.normal(size=len(y)), 2500) * np.exp(-400 * y))
+norm = lambda x: x / np.sqrt((x ** 2).mean())
+x = t(D); duck = np.interp(x, [0, 2.3, 2.6, 4.9, 5.1, D], [1, 1, .55, .55, 1, 1])
+mix = room(.95 * norm(mel) + .55 * norm(band)) + .3 * norm(crowd) + .4 * norm(boom)
+mix = np.tanh(mix / 3.2 * duck) * np.minimum(1, (D - x) / 1.2)
+save(mix, "public/sounds/party.mp3")

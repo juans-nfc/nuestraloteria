@@ -39,11 +39,15 @@ const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+A
 const audio = new Audio(); let unlocked = false, turn = 0;
 // Effects: a tap when a card is marked, a fanfare when someone calls lotería. They have their own switch.
 let sounds = store.get('fx') !== '0', cheerEnd = 0;
-const fx = { mark: '', win: '' };
+const fx = { mark: '', win: '', party: '', tick: '', shuffle: '' };
 for (const k in fx) fetch(`/sounds/${k}.mp3`).then(r => r.blob()).then(b => { const f = new FileReader(); f.onload = () => { fx[k] = f.result; }; f.readAsDataURL(b); }).catch(() => {});
 const markFx = new Audio(), winFx = new Audio();
 const ding = () => { if (!sounds || !fx.mark) return; if (!markFx.src) markFx.src = fx.mark; markFx.currentTime = 0; markFx.play().catch(() => {}); };
-const cheer = () => { if (!sounds || !fx.win) return; hush(); winFx.src = fx.win; cheerEnd = Date.now() + 2000; winFx.play().catch(() => {}); };
+const cue = name => { if (!sounds || !fx[name]) return false; winFx.src = fx[name]; winFx.play().catch(() => {}); return true; };
+// With a TV in the room it carries the big sounds, so ten phones don't play them slightly apart.
+const loud = () => isTv || !room?.tvs;
+// The party music gets softer after 2.4 seconds, which is when the winner is announced.
+const cheer = () => { hush(); if (cue(loud() ? 'party' : 'win')) cheerEnd = Date.now() + 2500; };
 const announce = w => setTimeout(() => { if (room?.status === 'ended') say(['win'], '¡Lotería!', t('Ganó ', 'The winner is ') + names(w)); }, Math.max(0, cheerEnd - Date.now()));
 const unlock = () => {
   if (unlocked) return;
@@ -72,6 +76,19 @@ const say = async (keys, words, extra = '') => {
 };
 let lock; const wake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch {} };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && room) wake(); });
+
+// ---------- 3, 2, 1 and shuffling, over whatever is on screen ----------
+const over = document.createElement('div'); over.id = 'over'; over.setAttribute('aria-live', 'assertive'); document.body.append(over);
+let shown = '', mixing = 0;
+const overlay = () => {
+  const left = room?.status === 'countdown' && (mode === 'room' || mode === 'tv') ? target - Date.now() : 0;
+  const now = Date.now() < mixing ? 'mix' : left > 0 ? String(Math.min(3, Math.ceil(left / 1000))) : '';
+  if (now === shown) return;
+  shown = now; over.className = now ? 'on' : '';
+  over.innerHTML = now === 'mix' ? `<div class="mix">${[0, 1, 2, 3, 4, 5].map(i => `<i style="--n:${i}">${BACK}</i>`).join('')}</div><p>${t('Barajando', 'Shuffling')}</p>` : now ? `<b>${now}</b><p>${t('¡Prepárense!', 'Get ready!')}</p>` : '';
+  if (now && now !== 'mix' && loud()) cue('tick');
+};
+setInterval(overlay, 60);
 
 // ---------- shared pieces ----------
 const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).keys()].map(i => `<rect x="${i % 4 * 10 + 1}" y="${(i >> 2) * 10 + 1}" width="8" height="8" rx="2" fill="${h.includes(i) ? '#d7263d' : '#c9b3a0'}"/>`).join('')}</svg>`;
@@ -159,14 +176,14 @@ const callCard = (k, x) => { if (spoken >= 0 && k > spoken && room.status !== 'e
 const paintRoom = () => {
   if (mode !== 'room' || !$('#lobby')) roomShell();
   const host = room.host === me.id, st = room.status, live = st !== 'lobby' && st !== 'ended', hostOn = room.players.find(p => p.id === room.host)?.on;
-  if (st === 'lobby') { spoken = 0; shownK = -1; } else if (spoken < 0) spoken = room.k;
+  if (st === 'lobby' || st === 'countdown') { spoken = 0; shownK = -1; } else if (spoken < 0) spoken = room.k;
   paintVoice();
   $('#now').hidden = st === 'lobby';
   set($('#lobby'), st !== 'lobby' ? '' : `<div class="panel"><h2>${t("Invita a tus amigos", "Invite your friends")}</h2>${inviteHtml()}</div>
-    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><label class="chk"><input type="checkbox" id="play"${room.players.some(p => p.id === me.id) ? ' checked' : ''}>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
+    <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><label class="chk"><input type="checkbox" id="play"${room.players.some(p => p.id === me.id) ? ' checked' : ''}>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button><button type="button" class="q wide mt" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
   if (st !== 'lobby') {
     nowPlaying(); const x = room.called[room.k - 1];
-    $('#nm').textContent = room.k ? card(x).name : t("Sin cartas", "No cards");
+    $('#nm').textContent = st === 'countdown' ? t('¡Prepárense!', 'Get ready!') : room.k ? card(x).name : t("Sin cartas", "No cards");
     $('#rid').textContent = st === 'paused' ? t("En pausa.", "Paused.") : room.k === DECK ? t("Última carta. ", "Last card. ") + card(x).line : room.k ? card(x).line : '';
   }
   // tabla
@@ -183,7 +200,7 @@ const paintRoom = () => {
   $('#lot').disabled = st === 'ended';
   // organizer
   $('#ctl').hidden = !(host && live) && !(st === 'ended');
-  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row">${st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button>` : `<button data-a="pause">${t('Pausa', 'Pause')}</button>`}<button class="q" data-a="next">${t('Siguiente', 'Next')}</button></div>
+  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row">${st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button>` : `<button data-a="pause">${t('Pausa', 'Pause')}</button>`}<button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button></div>
     <details class="mt"><summary>${t("Ganó alguien sin celular", "Someone without a phone won")}</summary><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
     <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
     <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre de quien ganó', 'Winner name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form></details>
@@ -235,9 +252,9 @@ const paintTv = () => {
   const bar = $('#bar'), key = st + lang;
   if (bar.dataset.k !== key) {
     bar.dataset.k = key;
-    bar.innerHTML = st === 'lobby' ? `<button data-a="start">${t('Empezar', 'Start')}</button>`
-      : st === 'playing' ? `<button data-a="pause">${t('Pausa', 'Pause')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button>`
-      : st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button>` : '';
+    bar.innerHTML = st === 'lobby' ? `<button data-a="start">${t('Empezar', 'Start')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>`
+      : st === 'playing' ? `<button data-a="pause">${t('Pausa', 'Pause')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>`
+      : st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button><button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button>` : '';
     bar.querySelector('button')?.focus({ preventScroll: true });
   }
   if (st === 'ended' && room.end) {
@@ -281,14 +298,16 @@ const A = {
     voice = both ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
     store.set('voz', voice); if (voice === '0') hush(); else say(['on'], t('Voz activada', 'Voice on')); paintVoice();
   },
-  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b)) return; await ask('leave'); hush(); lock?.release?.(); showHome(); },
+  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b)) return; await ask('leave'); hush(); winFx.pause(); room = null; lock?.release?.(); showHome(); },
   swap: async () => { seat = (await ask('swap')).me; paintRoom(); },
   start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
   again: async () => { await ask('again'); if (dlg.open) dlg.close(); },
+  // During a game shuffling starts over, so it asks first.
+  shuffle: b => (room.status === 'lobby' || twice(b, t('¿Empezar de nuevo?', 'Start over?'))) && ask('shuffle'),
   stop: b => twice(b) && ask('stop'),
   mark: async b => {
     const i = +b.dataset.i, on = !seat.marks[i], paint = v => { seat.marks[i] = v; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); };
-    if (room.status === 'lobby' || room.status === 'ended') return;
+    if (['lobby', 'ended', 'countdown'].includes(room.status)) return;
     if (on && !room.called.includes(tablaFor(seat.tabla)[i])) { b.classList.remove('no'); void b.offsetWidth; b.classList.add('no'); return toast(card(tablaFor(seat.tabla)[i]).name + t(" todavía no sale.", " hasn't come up yet.")); }
     paint(on); if (on) ding(); try { await ask('mark', { i, on }); } catch (e) { paint(!on); throw e; }
   },
@@ -324,10 +343,12 @@ loadClips();
 // ---------- connection ----------
 const arrive = async () => { if (wanted) { try { return enterRoom(await ask('join', { code: wanted })); } catch (e) { wanted = ''; toast(e.message); } } showHome(); };
 socket.on('room', r => {
-  const was = room?.code === r.code ? room.status : ''; room = r;
+  const was = room?.code === r.code ? room.status : ''; room = r; target = Date.now() + r.left;
+  if (r.status !== 'ended' && was === 'ended') winFx.pause();
   if (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused')) cheer();
   if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
-socket.on('me', m => { seat = m; if (mode === 'room') paintRoom(); });
+socket.on('shuffled', () => { mixing = Date.now() + 1500; hush(); if (loud()) cue('shuffle'); overlay(); });
+socket.on('me', m => { seat = m; drawn = -1; if (mode === 'room') paintRoom(); });
 socket.on('connect', () => run(async () => {
   if (isTv) { if (mode === 'tv') await ask('watch', { code: room.code }); else showTvStart(); return; }
   const token = store.get('token');

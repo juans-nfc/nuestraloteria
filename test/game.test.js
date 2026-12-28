@@ -6,7 +6,7 @@ import { tablaFor, missing, wonAt } from '../public/game.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function boot(opt) {
-  const app = createApp({ unit: 20, lastMs: 100, ...opt });
+  const app = createApp({ countMs: 0, unit: 20, lastMs: 100, ...opt });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + app.server.address().port, socks = [];
   const join = async (name, lang = 'es') => {
@@ -160,4 +160,22 @@ test('tablas are different and the first one to complete is alone, also with lat
     assert.ok(wonAt(r.players.at(-1).tabla, r.deck, r.rule) > r.k);
     await a.ask('stop'); await late.ask('leave'); await a.ask('again');
   }
+});
+
+test('countdown before the first card, and shuffling starts over with clean tablas', async t => {
+  const { app, join, stop } = await boot({ unit: 1000, countMs: 200, mixMs: 80, lastMs: 60000 }); t.after(stop);
+  const a = await join('Ana'), b = await join('Beto'), { code } = await a.ask('create', { speed: 3, rule: 3 }); await b.ask('join', { code });
+  let mixed = 0; b.on('shuffled', () => mixed++);
+  await a.ask('shuffle'); assert.equal(b.room.status, 'lobby');
+  assert.ok((await b.ask('shuffle')).error, 'only the host or the TV');
+  await a.ask('start'); await wait(10); assert.equal(b.room.status, 'countdown'); assert.equal(b.room.k, 0); assert.ok(b.room.left > 0 && b.room.left <= 200);
+  assert.ok((await b.ask('claim')).error);
+  await wait(260); assert.equal(b.room.status, 'playing'); assert.equal(b.room.k, 1);
+  await a.ask('pause'); while (a.room.k < 54) await a.ask('next');
+  await b.ask('mark', { i: 0, on: true });
+  const r = app.rooms.get(code), deck = r.deck, tablas = r.players.map(p => p.tabla);
+  await a.ask('shuffle'); await wait(20);
+  assert.equal(b.room.status, 'countdown'); assert.equal(b.room.k, 0); assert.notDeepEqual(r.deck, deck);
+  assert.deepEqual(r.players.map(p => p.tabla), tablas); assert.ok(b.seat.marks.every(x => !x));
+  await wait(340); assert.equal(b.room.k, 1); assert.equal(mixed, 2);
 });

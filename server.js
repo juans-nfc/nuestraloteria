@@ -15,7 +15,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
 
-export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), accessCode = '', unit = 1000, lastMs = 60000 } = {}) {
+export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), accessCode = '', unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 1500 } = {}) {
   const db = openDb(dbFile), rooms = new Map(), timers = new Map(), tries = new Map();
 
   // ---------- web ----------
@@ -98,6 +98,12 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     later(r, r.k === DECK ? lastMs : SPEEDS[r.speed] * unit, () => draw(r));
     push(r);
   };
+  // 3, 2, 1 on every screen, then the first card
+  const countdown = (r, extra = 0) => {
+    r.k = 0;
+    if (!countMs) return draw(r);
+    r.status = 'countdown'; later(r, countMs + extra, () => draw(r)); push(r);
+  };
   const finish = (r, winners, byHost = false) => {
     clear(r);
     const others = Math.max(0, r.players.length - 1);
@@ -135,7 +141,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
   for (const row of db.rooms()) {
     if (Date.now() - row.updated > ROOM_LIFE) { db.dropRoom(row.code); continue; }
     const r = JSON.parse(row.json); r.nextAt = 0;
-    if (r.status === 'playing' || r.status === 'claim') r.status = 'paused';
+    if (['playing', 'claim', 'countdown'].includes(r.status)) r.status = 'paused';
     rooms.set(r.code, r);
   }
   const sweep = setInterval(() => {
@@ -260,7 +266,15 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       r.players = d.play ? (r.players.some(p => p.id === id) ? r.players : [...r.players, seat(s.data.player, r)]) : r.players.filter(p => p.id !== id);
       push(r); return { me: mine(r, id) };
     }, H);
-    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); r.deck = deal(r); draw(r); }, HT);
+    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); r.deck = deal(r); countdown(r); }, HT);
+    // Before a game it just mixes the cards. During one it starts over: same tablas, no marks, new order.
+    on('shuffle', (d, r) => {
+      if (r.status === 'ended') return;
+      io.to(r.code).emit('shuffled');
+      if (r.status === 'lobby') { r.deck = shuffle(randomInt(2 ** 31)); return; }
+      clear(r); for (const p of r.players) { p.marks = Array(16).fill(false); p.bad = 0; }
+      r.deck = deal(r); sendSeats(r); countdown(r, countMs ? mixMs : 0);
+    }, HT);
     on('pause', (d, r) => { if (r.status !== 'playing') return; clear(r); r.status = 'paused'; push(r); }, HT);
     on('go', (d, r) => { if (r.status !== 'paused') return; draw(r); }, HT);
     on('next', (d, r) => {
@@ -268,7 +282,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       const paused = r.status === 'paused'; draw(r);
       if (paused) { clear(r); r.status = 'paused'; push(r); }
     }, HT);
-    on('stop', (d, r) => { if (['playing', 'paused'].includes(r.status)) finish(r, []); }, H);
+    on('stop', (d, r) => { if (['playing', 'paused', 'countdown'].includes(r.status)) finish(r, []); }, H);
     on('again', (d, r) => { if (!s.data.tv || r.status === 'ended') reset(r); }, HT);
     on('check', (d, r) => {
       if (!int(d.tabla, 10000)) say('Escribe el número de la tabla.', "Enter the tabla number.");
