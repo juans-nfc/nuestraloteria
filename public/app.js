@@ -1,5 +1,6 @@
 import { C as ES, EN, svg as draw, BACK } from '/cards.js';
 import { MARKERS, markerSvg } from '/markers.js';
+import { fireworks } from '/fest.js';
 import { DECK, SPEEDS, RULES, RULE_HELP, WIN_POINTS, tablaFor, pad } from '/game.js';
 
 const $ = q => document.querySelector(q), app = $('#app'), dlg = $('#dlg');
@@ -55,8 +56,9 @@ const ding = () => { if (!sounds || !fx.mark) return; if (!markFx.src) markFx.sr
 const cue = name => { if (!sounds || !fx[name]) return false; winFx.src = fx[name]; winFx.play().catch(() => {}); return true; };
 // With a TV in the room it carries the big sounds, so ten phones don't play them slightly apart.
 const loud = () => isTv || !room?.tvs;
-// The party music gets softer after 2.4 seconds, which is when the winner is announced.
-const cheer = () => { hush(); if (cue(loud() ? 'party' : 'win')) cheerEnd = Date.now() + 2500; };
+// The party music gets softer after 3.2 seconds, which is when the winner is announced.
+let cheerAt = 0;
+const cheer = () => { hush(); cheerAt = Date.now(); const big = loud(); if (cue(big ? 'party' : 'win')) cheerEnd = cheerAt + (big ? 3300 : 2300); navigator.vibrate?.([120, 60, 120, 60, 300]); };
 const announce = w => setTimeout(() => { if (room?.status === 'ended') say(['win'], '¡Lotería!', t('Ganó ', 'The winner is ') + names(w)); }, Math.max(0, cheerEnd - Date.now()));
 const unlock = () => {
   if (unlocked) return;
@@ -98,6 +100,22 @@ const overlay = () => {
   if (now && now !== 'mix' && loud()) cue('tick');
 };
 setInterval(overlay, 60);
+
+// ---------- celebration ----------
+const fest = document.createElement('div'); fest.id = 'fest'; fest.hidden = true; document.body.append(fest);
+let festStop = () => {}, festT;
+const festHtml = (e, foot) => {
+  const w = e.winners, mineWon = w.some(x => x.id === me?.id), one = w[0];
+  return `<div class="fest"><i class="rays"></i><div class="fin"><div class="ftext"><h1 aria-label="¡Lotería!">${[...'¡Lotería!'].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join('')}</h1>
+    <p class="fwho">${mineWon ? t('¡Ganaste!', 'You won!') : t('Ganó', 'The winner is')}</p><div class="d fname">${esc(names(w))}</div>${e.scored ? `<p class="fpts">+${one.points} ${t('puntos', 'points')}</p>` : ''}${foot}</div>
+    ${one.cells && one.tabla ? `<div class="ftab">${tablaFor(one.tabla).map((c, i) => `<div class="${one.cells.includes(i) ? 'hit' : ''}" style="--i:${Math.max(0, one.cells.indexOf(i))}">${svg(c)}</div>`).join('')}</div>` : ''}</div></div>`;
+};
+const endParty = () => { if (fest.hidden) return false; clearTimeout(festT); festStop(); fest.hidden = true; fest.innerHTML = ''; return true; };
+// Phones: the celebration covers the screen, then gives way to the results
+const party = () => {
+  fest.innerHTML = festHtml(room.end, `<button data-a="skip">${t('Ver resultado', 'See results')}</button>`); fest.hidden = false;
+  festStop(); festStop = fireworks(fest.querySelector('.fest'), 10); festT = setTimeout(() => A.skip(), 11000);
+};
 
 // ---------- shared pieces ----------
 const mini = h => `<svg viewBox="0 0 40 40" aria-hidden="true">${[...Array(16).keys()].map(i => `<rect x="${i % 4 * 10 + 1}" y="${(i >> 2) * 10 + 1}" width="8" height="8" rx="2" fill="${h.includes(i) ? '#d7263d' : '#c9b3a0'}"/>`).join('')}</svg>`;
@@ -217,8 +235,8 @@ const paintRoom = () => {
   const race = st !== 'lobby' && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race);
   set($('#race'), race); set($('#strip'), race && stripHtml());
-  if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
-  if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
+  if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { if (room.end.winners.length && Date.now() - cheerAt < 1000) { party(); announce(room.end.winners); } else showEnd(); } shownEnd = room.end; }
+  if (st !== 'ended') { endParty(); if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
 };
 const inviteHtml = () => {
   const body = encodeURIComponent(invite());
@@ -265,13 +283,14 @@ const paintTv = () => {
   }
   if (st === 'ended' && room.end) {
     if (!shownEnd) {
-      shownEnd = room.end; const w = room.end.winners, col = ['#e2186c', '#19a89d', '#1668b0', '#23935a', '#f3722c'];
-      $('#tw').innerHTML = `<div class="tvwin">${w.length ? [...Array(40).keys()].map(i => `<i class="cf" style="left:${i * 2.5}%;background:${col[i % 5]};animation-duration:${3 + i * 7 % 5 * .6}s;animation-delay:-${i * 13 % 40 / 8}s"></i>`).join('') : ''}<h1>${w.length ? '¡Lotería!' : t('Nadie ganó', 'Nobody won')}</h1><div class="d">${esc(names(w))}</div>${w.length && room.end.scored ? `<p>+${w[0].points} ${t('puntos', 'points')}</p>` : ''}<p id="top"></p><button data-a="again">${t('Otra ronda', 'Another round')}</button></div>`;
+      shownEnd = room.end; const w = room.end.winners, foot = `<p id="top"></p><button data-a="again">${t('Otra ronda', 'Another round')}</button>`;
+      festStop(); $('#tw').innerHTML = w.length ? festHtml(room.end, foot) : `<div class="tvwin"><h1>${t('Nadie ganó', 'Nobody won')}</h1>${foot}</div>`;
+      if (w.length) festStop = fireworks($('#tw .fest'), 22);
       $('#tw button').focus({ preventScroll: true });
       if (w.length) announce(w);
       run(async () => { const { rows } = await ask('board', { month: true }); if ($('#top') && rows.length) $('#top').textContent = t("Este mes: ", "This month: ") + rows.slice(0, 5).map((r, i) => `${i + 1}. ${r.name} ${r.points}`).join('   '); });
     }
-  } else { $('#tw').innerHTML = ''; shownEnd = null; }
+  } else { festStop(); $('#tw').innerHTML = ''; shownEnd = null; }
 };
 
 // ---------- actions ----------
@@ -301,14 +320,14 @@ const A = {
   invite: () => { dlg.innerHTML = `<h2>${t('Invitar a la sala', 'Invite to room')} ${esc(room.code)}</h2><div id="dqr">${qrImg()}</div>${inviteHtml()}<button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`; dlg.showModal(); needQr(() => { if ($('#dqr')) $('#dqr').innerHTML = qrImg(); }); },
   share: () => navigator.share({ text: invite() }).catch(() => {}),
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
-  close: () => dlg.close(), result: () => showEnd(),
+  close: () => dlg.close(), result: () => showEnd(), skip: () => { if (endParty() && room?.status === 'ended') showEnd(); },
   fx: b => { sounds = !sounds; store.set('fx', sounds ? '1' : '0'); b.innerHTML = fxInner(); b.setAttribute('aria-label', fxText()); if (!sounds) winFx.pause(); ding(); },
   voice: () => {
     const pair = clips[lang + 'm'] && clips[lang + 'f'], now = speaks() ? who() : '0';
     voice = pair ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
     store.set('voz', voice); if (voice === '0') hush(); else say(['on'], t('Voz activada', 'Voice on')); paintVoice();
   },
-  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b, both(t('¿Seguro?', 'Sure?'), '?'))) return toast(t('Toca otra vez para salir.', 'Tap again to leave.')); await ask('leave'); hush(); winFx.pause(); room = null; lock?.release?.(); showHome(); },
+  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b, both(t('¿Seguro?', 'Sure?'), '?'))) return toast(t('Toca otra vez para salir.', 'Tap again to leave.')); await ask('leave'); hush(); winFx.pause(); endParty(); room = null; lock?.release?.(); showHome(); },
   swap: async () => { seat = (await ask('swap')).me; paintRoom(); },
   start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
   again: async () => { await ask('again'); if (dlg.open) dlg.close(); },

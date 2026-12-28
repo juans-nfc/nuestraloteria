@@ -92,12 +92,22 @@ for _ in range(34):                                  # people cheering
     at, d = rng.choice([rng.uniform(.4, 2.6), rng.uniform(4.6, D - 1.6)]), rng.uniform(.6, 1.4); x = t(d); u = x / d
     f = rng.uniform(260, 560) * (1 + .45 * np.sin(np.pi * u ** .7)) * (1 + .012 * np.sin(2 * np.pi * rng.uniform(5, 7) * x)); ph = 2 * np.pi * np.cumsum(f) / SR
     put(crowd, at, .13 * sum(np.sin(k * ph) / k for k in (1, 2, 3, 4)) * np.sin(np.pi * u) ** .6)
-for at in (1.35, 5.0, 6.3, 7.5, 8.0):                # fireworks: whistle, bang, crackle
+for at in (1.35, 1.9, 3.1, 5.0, 5.6, 6.3, 6.9, 7.5, 8.0, 8.4):                # fireworks: whistle, bang, crackle
     x = t(.55); put(boom, at - .55, .12 * np.sin(2 * np.pi * np.cumsum(900 + 1900 * (x / .55) ** 1.5) / SR) * (x / .55))
     x = t(.9); put(boom, at, 1.5 * lowpass(rng.normal(size=len(x)), 420) * np.exp(-6 * x))
     for _ in range(28): y = t(.01); put(boom, at + .15 + rng.exponential(.25), .3 * rng.random() * highpass(rng.normal(size=len(y)), 2500) * np.exp(-400 * y))
 norm = lambda x: x / np.sqrt((x ** 2).mean())
 x = t(D); duck = np.interp(x, [0, 2.3, 2.6, 4.9, 5.1, D], [1, 1, .55, .55, 1, 1])
-mix = room(.95 * norm(mel) + .55 * norm(band)) + .3 * norm(crowd) + .4 * norm(boom)
-mix = np.tanh(mix / 3.2 * duck) * np.minimum(1, (D - x) / 1.2)
-save(mix, "public/sounds/party.mp3")
+# A drum roll and a bang lead into it. BANGS in public/fest.js lists these times plus the .8 s lead.
+LEAD = .8; roll = np.zeros(int(SR * LEAD) + SR)
+for k in range(26):
+    x = t(.09); put(roll, k * LEAD / 26, (.15 + .85 * (k / 26) ** 1.6) * (np.sin(2 * np.pi * 185 * x) + .7 * highpass(rng.normal(size=len(x)), 1800)) * np.exp(-38 * x))
+x = t(1.0); put(roll, LEAD, 2.6 * lowpass(rng.normal(size=len(x)), 380) * np.exp(-5 * x))
+def lead(x): return np.concatenate([np.zeros(int(SR * LEAD)), x])
+def side(wm, wb):
+    y = lead(room(wm * norm(mel) + wb * norm(band), 1.0, .3) + .42 * norm(crowd) * (1 + .25 * rng.random()) + .62 * norm(boom)); y = np.tanh(y / 3.1 * lead_duck); y[:len(roll)] += .5 * roll / np.abs(roll).max(); return y
+d = int(SR * LEAD); lead_duck = np.concatenate([np.ones(d), duck])
+left, right = side(1.0, .5), side(.86, .62); crowd = np.roll(crowd, 900)
+st = np.stack([left, right], 1) * np.minimum(1, (len(left) / SR - np.arange(len(left)) / SR) / 1.4)[:, None]
+st = st / np.abs(st).max() * .93
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-b:a", "128k", "public/sounds/party.mp3"], input=st.astype("<f4").tobytes(), check=True)
