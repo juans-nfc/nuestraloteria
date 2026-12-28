@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { io } from 'socket.io-client';
 import { createApp } from '../server.js';
-import { tablaFor, missing } from '../public/game.js';
+import { tablaFor, missing, wonAt } from '../public/game.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function boot(opt) {
-  const app = createApp({ unit: 20, tieMs: 150, lastMs: 100, ...opt });
+  const app = createApp({ unit: 20, lastMs: 100, ...opt });
   await new Promise(r => app.server.listen(0, '127.0.0.1', r));
   const url = 'http://127.0.0.1:' + app.server.address().port, socks = [];
   const join = async (name, lang = 'es') => {
@@ -49,14 +49,14 @@ test('full game: calling, marking, false claim, winner, points', async () => {
   await stop();
 });
 
-test('ties share the win; solo games give no points; host can award a win', async () => {
+test('the first call is the only winner; solo games give no points; host can award a win', async () => {
   const { app, join, stop } = await boot();
   const a = await join('Ana'), b = await join('Beto');
   const { code } = await a.ask('create', { speed: 3, rule: 3 }); await b.ask('join', { code }); await a.ask('start');
   while (a.room.k < 54) await a.ask('next');
   for (const s of [a, b]) for (let i = 0; i < 16; i++) await s.ask('mark', { i, on: true });
-  await a.ask('claim'); await b.ask('claim'); await wait(250);
-  assert.equal(a.room.end.winners.length, 2);
+  assert.equal((await b.ask('claim')).won, true); assert.match((await a.ask('claim')).error, /Beto cantó primero/);
+  assert.deepEqual(a.room.end.winners.map(w => w.name), ['Beto']);
   await b.ask('leave'); await a.ask('leave');
   await a.ask('create', { speed: 3, rule: 0 }); await a.ask('start'); await a.ask('stop');
   assert.equal(a.room.end.scored, false);
@@ -142,4 +142,22 @@ test('recorded voice: only existing files are listed, and ranges work for Safari
   assert.equal((await fetch(`${url}/voice/${l.file}`, { headers: { Range: 'bytes=50-' } })).status, 416);
   for (const p of ['/voice/x/y.mp3', '/voice/%2e%2e/loteria.db', '/voice/es-MX-JorgeNeural/%2e%2e%2f%2e%2e%2floteria.db']) assert.equal((await fetch(url + p)).status, 404);
   await stop();
+});
+
+test('tablas are different and the first one to complete is alone, also with late arrivals and full rooms', async t => {
+  const { app, join, stop } = await boot({ unit: 1000 }); t.after(stop);
+  const all = []; for (let i = 0; i < 9; i++) all.push(await join('Jugador ' + i));
+  const [a, ...rest] = all, late = rest[7], { code } = await a.ask('create', { speed: 3, rule: 0 });
+  const single = r => { const at = r.players.map(p => wonAt(p.tabla, r.deck, r.rule)).sort((x, y) => x - y); assert.ok(at[0] < at[1], `rule ${r.rule}: ${at}`); };
+  for (const s of rest.slice(0, 7)) await s.ask('join', { code });
+  for (let round = 0; round < 40; round++) {
+    await a.ask('settings', { rule: round % 4 }); await a.ask('start');
+    const r = app.rooms.get(code); single(r);
+    await a.ask('next'); await a.ask('next');
+    await late.ask('join', { code });
+    assert.equal(r.players.length, 9); single(r);
+    assert.equal(new Set(r.players.map(p => p.tabla)).size, 9); assert.ok(r.players.every(p => p.tabla > 100));
+    assert.ok(wonAt(r.players.at(-1).tabla, r.deck, r.rule) > r.k);
+    await a.ask('stop'); await late.ask('leave'); await a.ask('again');
+  }
 });

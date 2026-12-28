@@ -89,7 +89,15 @@ const raceHtml = max => [...room.players].sort((a, b) => a.need - b.need || b.ma
 
 // QR code with the invitation link of the current room
 let qr = '', qrFor = '';
-const needQr = then => { if (qrFor === room.code) return; const code = qrFor = room.code; qr = ''; socket.emit('qrcode', { url: link('/j/') }, r => { if (room?.code !== code) return; qr = r?.svg || ''; if (!qr) qrFor = ''; then(); }); };
+const needQr = then => {
+  if (qrFor === room.code) return;
+  const code = qrFor = room.code; qr = '';
+  socket.timeout(5000).emit('qrcode', { url: link('/j/') }, (e, r) => {
+    if (room?.code !== code) return;
+    qr = r?.svg || ''; if (qr) return then();
+    qrFor = ''; setTimeout(() => { if (room?.code === code) needQr(then); }, 2000);
+  });
+};
 const qrImg = () => qr ? `<img class="qr" src="${qr}" alt="${t('Código QR para entrar a la sala', 'QR code to join the room')}">` : '';
 
 // ---------- login ----------
@@ -158,8 +166,8 @@ const paintRoom = () => {
     <div class="panel">${host ? `${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><label class="chk"><input type="checkbox" id="play"${room.players.some(p => p.id === me.id) ? ' checked' : ''}>${t("Yo también juego con tabla", "I am playing a tabla too")}</label><button class="wide mt" data-a="start">${t('Empezar', 'Start')}</button>` : `<h2>${RN()[room.rule]}</h2><p>${RH()[room.rule]}</p><p>${t("Esperando a que empiece la partida.", "Waiting for the game to start.")}</p>`}</div>`);
   if (st !== 'lobby') {
     nowPlaying(); const x = room.called[room.k - 1];
-    $('#nm').textContent = st === 'claim' ? '¡Lotería!' : room.k ? card(x).name : t("Sin cartas", "No cards");
-    $('#rid').textContent = st === 'claim' ? names(room.claims) + t(' ya cantó. Si completaste con esta carta, canta ya.', ' called it. If this card completed yours too, call it now.') : st === 'paused' ? t("En pausa.", "Paused.") : room.k === DECK ? t("Última carta. ", "Last card. ") + card(x).line : room.k ? card(x).line : '';
+    $('#nm').textContent = room.k ? card(x).name : t("Sin cartas", "No cards");
+    $('#rid').textContent = st === 'paused' ? t("En pausa.", "Paused.") : room.k === DECK ? t("Última carta. ", "Last card. ") + card(x).line : room.k ? card(x).line : '';
   }
   // tabla
   $('#tabla').hidden = $('#lot').hidden = !seat; $('#rl').textContent = RN()[room.rule];
@@ -172,7 +180,7 @@ const paintRoom = () => {
   $('.play').classList.toggle('one', st !== 'lobby' && !!seat); 
   const pz = $('#pz'); pz.hidden = !(host && (st === 'playing' || st === 'paused')); pz.dataset.a = st === 'paused' ? 'go' : 'pause'; pz.textContent = st === 'paused' ? t('Seguir', 'Resume') : t('Pausa', 'Pause');
   $('#lot').textContent = st === 'lobby' ? t("Cambiar tabla", "New tabla") : '¡Lotería!'; $('#lot').dataset.a = st === 'lobby' ? 'swap' : 'claim';
-  $('#lot').disabled = st === 'ended' || room.claims.some(c => c.id === me.id);
+  $('#lot').disabled = st === 'ended';
   // organizer
   $('#ctl').hidden = !(host && live) && !(st === 'ended');
   set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row">${st === 'paused' ? `<button data-a="go">${t('Seguir', 'Resume')}</button>` : `<button data-a="pause">${t('Pausa', 'Pause')}</button>`}<button class="q" data-a="next">${t('Siguiente', 'Next')}</button></div>
@@ -221,7 +229,7 @@ const paintTv = () => {
   } else {
     set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para entrar', 'Scan to join')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
     set($('#tvp'), raceHtml(6));
-    $('#tvr').textContent = st === 'claim' ? names(room.claims) + t(' cantó ¡Lotería!', ' called ¡Lotería!') : st === 'paused' ? t("En pausa", "Paused") : card(x).line;
+    $('#tvr').textContent = st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
   }
   const bar = $('#bar'), key = st + lang;
@@ -317,7 +325,7 @@ loadClips();
 const arrive = async () => { if (wanted) { try { return enterRoom(await ask('join', { code: wanted })); } catch (e) { wanted = ''; toast(e.message); } } showHome(); };
 socket.on('room', r => {
   const was = room?.code === r.code ? room.status : ''; room = r;
-  if ((r.status === 'claim' && was && was !== 'claim') || (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused'))) cheer();
+  if (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused')) cheer();
   if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
 socket.on('me', m => { seat = m; if (mode === 'room') paintRoom(); });
 socket.on('connect', () => run(async () => {

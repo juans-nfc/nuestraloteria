@@ -47,7 +47,7 @@ It needs its own hostname. It does not run under a path such as `/loteria`.
 | Each other player, for the winner | 1 |
 | Calling ¡Lotería! without having it | -1, at most -3 per game |
 
-Ties share the win: anyone who completed has 4 seconds to call it too. Games played alone are practice and are not saved. The host can delete a game they ran. The values are at the top of `public/game.js`.
+There is one winner: every tabla in a room is different, the deck is dealt so the first tabla to complete is the only one that completes with that card, and the first valid call wins. Printed tablas (1 to 20) are not part of that check. Games played alone are practice and are not saved. The host can delete a game they ran. The values are at the top of `public/game.js`.
 
 ## Caller's voice
 
