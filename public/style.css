@@ -104,3 +104,9 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .fest button{margin-top:2.4vmin;font-size:clamp(16px,2vmax,30px);min-height:clamp(48px,8vmin,84px);padding:0 1.4em}.fest :focus-visible{outline:5px solid #fff;outline-offset:3px}#top{font-weight:800;font-size:clamp(15px,1.8vmax,28px);margin:2vmin 0 0;min-height:1.4em}
 .ftab{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:min(58vw,34vh,300px);background:#fff6e0;padding:6px;border-radius:12px}.ftab>div{opacity:.32}.ftab .hit{opacity:1;border-radius:6px;box-shadow:0 0 0 3px #e2186c,0 0 18px 4px #ffc21a;animation:hit .5s calc(1.5s + var(--i)*.14s) cubic-bezier(.3,1.9,.5,1) both}@keyframes hit{from{opacity:.32;transform:scale(.6);box-shadow:none}}
 @media(orientation:landscape) and (min-width:700px){.fin{grid-template-columns:minmax(0,1.5fr) auto;gap:4vw;width:min(94vw,1700px)}.fin:not(:has(.ftab)){grid-template-columns:1fr}.fest h1{font-size:min(10.5vw,20vh,200px)}.fname{font-size:min(8vw,18vh,150px)}.ftab{width:min(30vw,58vh)}}
+/* How many cards have come out */
+.pline{display:flex;align-items:center;gap:10px}.pline .prog{flex:1;margin:0!important}.cnt{font-weight:800;white-space:nowrap;line-height:1.1}.cnt b{font:400 1.25em/1 "Bowlby One",Impact,sans-serif;color:light-dark(#c30f58,#ff9cc4)}
+.stage .pline{margin-bottom:1.6vmin;gap:2vmin}.stage .cnt{font-size:clamp(20px,2.6vmax,46px)}.stage .cnt b{color:var(--y)}.stage .prog{height:1.2vmin}
+
+.one #now #pw,#now #pw{display:grid;grid-template-columns:auto;align-items:center}@media(min-width:700px){#pw .cnt{display:none}.one .pline{margin-bottom:6px}.one .pline .cnt{font-size:15px}}
+@media(max-width:699px){.pline .cnt{display:none}.one .pline{margin-bottom:3px}#now #pw{gap:4px;justify-items:end}#pw .cnt{font-size:13px}}

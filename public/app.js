@@ -177,7 +177,7 @@ const roomShell = () => {
   mode = 'room';
   app.innerHTML = `<main class="room"><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
   <div id="lobby"></div><div id="host2"></div>
-  <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p></div><div id="past" aria-label="${t('Cartas anteriores', 'Earlier cards')}"></div></div>
+  <div id="now" class="panel"><div id="cur"></div><div><div class="pline"><div class="prog"><i></i></div><span class="cnt"></span></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p></div><div id="pw"><span class="cnt"></span><div id="past" aria-label="${t('Cartas anteriores', 'Earlier cards')}"></div></div></div>
   <div class="info"><p><span id="tn"></span><span id="rl"></span></p><div id="ctl"></div><button class="q ic" data-a="markers" id="mk"></button></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
   <div id="fit"><div id="board"><div id="tabla"></div><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside></div></div>
@@ -185,7 +185,9 @@ const roomShell = () => {
 </div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
+const countHtml = () => `<b>${room.k}</b> ${t('de', 'of')} ${DECK}`;
 const nowPlaying = () => {
+  document.querySelectorAll('.cnt').forEach(e => set(e, countHtml()));
   const k = room.k, x = room.called[k - 1];
   period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
   if (k === shownK) return; shownK = k;
@@ -262,13 +264,13 @@ const paintTv = () => {
   paintVoice();
   const st = room.status, k = room.k, x = room.called[k - 1];
   period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
-  $('#th').textContent = k ? `${k} ${t('de', 'of')} ${DECK}. ${RN()[room.rule]}` : RN()[room.rule];
+  $('#th').textContent = RN()[room.rule];
   needQr(() => mode === 'tv' && paintTv());
   if (st === 'lobby' || !k) {
     shownK = -1; spoken = 0;
     set($('#stage'), `<div class="big">${qrImg()}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
   } else {
-    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para entrar', 'Scan to join')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
+    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="pline"><div class="prog"><i></i></div><span class="cnt">${countHtml()}</span></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para entrar', 'Scan to join')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
     set($('#tvp'), raceHtml(6));
     $('#tvr').textContent = st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
