@@ -69,3 +69,6 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 #over{position:fixed;inset:0;z-index:40;display:none;place-content:center;justify-items:center;background:#2a1230d9;color:#fff;pointer-events:none;text-align:center}#over.on{display:grid}
 #over b{font:400 min(46vmin,420px)/1 "Bowlby One",Impact,sans-serif;color:var(--y);animation:pop .9s ease-out}#over p{font-weight:800;font-size:clamp(22px,4vmin,48px);margin:2vmin 0 0}@keyframes pop{0%{transform:scale(1.7);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.9)}}
 .mix{position:relative;width:min(34vmin,260px);aspect-ratio:100/126}.mix i{position:absolute;inset:0;animation:mix .5s ease-in-out infinite alternate;animation-delay:calc(var(--n)*-.17s)}.mix svg{border:2px solid var(--k)}@keyframes mix{from{transform:translateX(-62%) rotate(-9deg)}to{transform:translateX(62%) rotate(9deg)}}
+.n{display:none}.top .q svg{width:22px;display:block}.top .q s{opacity:.55}
+@media(max-width:640px){.room .top{gap:5px}.room .top .w{display:none}.room .top .n{display:block}.room .top .q{flex:none;min-width:44px;padding:0 6px}.room .top .code2{gap:6px;font-size:20px;letter-spacing:.02em}.room .top .code2 svg{width:18px}}
+@media(max-width:350px){#inv{display:none}}

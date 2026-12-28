@@ -13,7 +13,12 @@ const RN = () => t(RULES, ['Line', 'Corners or center', 'Any of those', 'Full ca
 const RH = () => t(RULE_HELP, ['Four in a row: across, down or diagonal.', 'The four corners or the four in the center.', 'A line, the four corners or the four in the center.', 'All 16 cards on the tabla.']);
 const names = a => a.map(x => x.name).join(t(' y ', ' and '));
 const fxText = () => t('Sonidos: ', 'Sounds: ') + (sounds ? t('sí', 'on') : t('no', 'off'));
-const langBtn = () => `<button type="button" class="q" data-a="lang">${t('English', 'Español')}</button>`;
+// Top bar buttons: words where there is room, an icon or a short form on phones
+const icon = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const both = (long, short) => `<span class="w">${long}</span><span class="n" aria-hidden="true">${short}</span>`;
+const langBtn = () => `<button type="button" class="q" data-a="lang" aria-label="${t('English', 'Español')}">${both(t('English', 'Español'), t('EN', 'ES'))}</button>`;
+const fxInner = () => both(fxText(), icon('<path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>' + (sounds ? '<path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>' : '<path d="M17 9.5l5 5M22 9.5l-5 5"/>')));
+const fxBtn = () => `<button type="button" class="q" data-a="fx" aria-label="${fxText()}">${fxInner()}</button>`;
 const useLang = l => { lang = l === 'en' ? 'en' : 'es'; store.set('lang', lang); document.documentElement.lang = lang; socket.auth.lang = lang; };
 const socket = io({ transports: ['websocket', 'polling'], auth: { lang } });
 document.documentElement.lang = lang;
@@ -33,7 +38,11 @@ const speaks = () => isTv ? voice !== '0' : voice ? voice !== '0' : !room?.tvs;
 const who = () => voice === 'f' ? 'f' : 'm';
 const NAMES = { esm: 'Jorge', esf: 'Dalia', enm: 'Guy', enf: 'Jenny' };
 let clips = {}; const loadClips = () => fetch('/voice/index.json').then(r => r.json()).then(r => { clips = r; paintVoice(); }).catch(() => {});
-const paintVoice = () => { if ($('#voz')) $('#voz').textContent = t('Voz: ', 'Voice: ') + (!speaks() ? t('no', 'off') : clips[lang + who()] ? NAMES[lang + who()] : t('sí', 'on')); };
+const paintVoice = () => {
+  const b = $('#voz'); if (!b) return;
+  const on = speaks(), name = clips[lang + who()] ? NAMES[lang + who()] : '', full = t('Voz: ', 'Voice: ') + (!on ? t('no', 'off') : name || t('sí', 'on'));
+  b.setAttribute('aria-label', full); b.innerHTML = both(full, on ? name || t('Voz', 'Voice') : `<s>${t('Voz', 'Voice')}</s>`);
+};
 // One audio element, started by a tap, so phones let it keep playing afterwards.
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';
 const audio = new Audio(); let unlocked = false, turn = 0;
@@ -154,14 +163,14 @@ const loadHist = () => run(async () => {
 const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
 const roomShell = () => {
   mode = 'room';
-  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
+  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
   <div id="lobby"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
   <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="fit"><div id="tabla"></div></div>
   <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
   <div class="panel" id="ctl"></div>
-  <div class="panel"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div><div class="row mt">${langBtn()}<button class="q" data-a="fx">${fxText()}</button></div></div></div></main>`;
+  <div class="panel" id="people"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div></div></div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const nowPlaying = () => {
@@ -209,7 +218,7 @@ const paintRoom = () => {
   set($('#who'), room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('') || t("Nadie con tabla todavía.", "Nobody has a tabla yet."));
   set($('#host2'), !host && hostOn === false ? `<button class="q mt" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
   const race = live && room.players.length ? raceHtml(60) : '';
-  $('main').classList.toggle('racing', !!race); $('#inroom').hidden = !!race;
+  $('main').classList.toggle('racing', !!race); $('#inroom').hidden = !!race; $('#people').hidden = !!race && (host || hostOn !== false);
   set($('#race'), race); set($('#strip'), race);
   if (st === 'ended' && room.end && shownEnd !== room.end) { if (!shownEnd) { showEnd(); if (room.end.winners.length) announce(room.end.winners); } shownEnd = room.end; }
   if (st !== 'ended') { if (shownEnd && dlg.open) dlg.close(); shownEnd = null; }
@@ -234,7 +243,7 @@ const showTvStart = () => {
   app.innerHTML = `<main><div class="top"><span class="d"></span>${langBtn()}</div><h1>${t('Lotería en la tele', 'Lotería on TV')}</h1><form class="panel" data-f="tv"><h2>${t('Código de la sala', 'Room code')}</h2><div class="row"><input id="code" class="code" maxlength="4" value="${esc(wanted)}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off" autofocus><button>${t("Abrir pantalla", "Open screen")}</button></div><p class="sm">${t("Este botón también activa la voz y la pantalla completa.", "This button also turns on the voice and full screen.")}</p></form></main>`;
 };
 const paintTv = () => {
-  if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${langBtn()}</header><div class="stage" id="stage"></div><div class="bar" id="bar"></div></div><div id="tw"></div>`; spoken = room.k; shownK = -1; }
+  if (mode !== 'tv') { mode = 'tv'; app.innerHTML = `<div class="tv"><header><span class="d">Nuestra lotería</span><span id="th"></span><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}</header><div class="stage" id="stage"></div><div class="bar" id="bar"></div></div><div id="tw"></div>`; spoken = room.k; shownK = -1; }
   paintVoice();
   const st = room.status, k = room.k, x = room.called[k - 1];
   period = SPEEDS[room.speed] * 1000; target = Date.now() + room.left;
@@ -269,7 +278,7 @@ const paintTv = () => {
 };
 
 // ---------- actions ----------
-const twice = (b, q = t('¿Seguro?', 'Sure?')) => { if (b.dataset.sure) return true; const o = b.textContent; b.dataset.sure = 1; b.textContent = q; setTimeout(() => { if (b.isConnected) { b.textContent = o; delete b.dataset.sure; } }, 3000); return false; };
+const twice = (b, q = t('¿Seguro?', 'Sure?')) => { if (b.dataset.sure) return true; const o = b.innerHTML; b.dataset.sure = 1; b.innerHTML = q; setTimeout(() => { if (b.isConnected) { b.innerHTML = o; delete b.dataset.sure; } }, 3000); return false; };
 const A = {
   lang: async () => {
     useLang(lang === 'en' ? 'es' : 'en');
@@ -292,13 +301,13 @@ const A = {
   share: () => navigator.share({ text: invite() }).catch(() => {}),
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
   close: () => dlg.close(), result: () => showEnd(),
-  fx: b => { sounds = !sounds; store.set('fx', sounds ? '1' : '0'); b.textContent = fxText(); ding(); },
+  fx: b => { sounds = !sounds; store.set('fx', sounds ? '1' : '0'); b.innerHTML = fxInner(); b.setAttribute('aria-label', fxText()); if (!sounds) winFx.pause(); ding(); },
   voice: () => {
-    const both = clips[lang + 'm'] && clips[lang + 'f'], now = speaks() ? who() : '0';
-    voice = both ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
+    const pair = clips[lang + 'm'] && clips[lang + 'f'], now = speaks() ? who() : '0';
+    voice = pair ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
     store.set('voz', voice); if (voice === '0') hush(); else say(['on'], t('Voz activada', 'Voice on')); paintVoice();
   },
-  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b)) return; await ask('leave'); hush(); winFx.pause(); room = null; lock?.release?.(); showHome(); },
+  leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b, both(t('¿Seguro?', 'Sure?'), '?'))) return toast(t('Toca otra vez para salir.', 'Tap again to leave.')); await ask('leave'); hush(); winFx.pause(); room = null; lock?.release?.(); showHome(); },
   swap: async () => { seat = (await ask('swap')).me; paintRoom(); },
   start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
   again: async () => { await ask('again'); if (dlg.open) dlg.close(); },
@@ -346,7 +355,9 @@ socket.on('room', r => {
   const was = room?.code === r.code ? room.status : ''; room = r; target = Date.now() + r.left;
   if (r.status !== 'ended' && was === 'ended') winFx.pause();
   if (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused')) cheer();
-  if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom(); });
+  if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom();
+  if (r.status === 'countdown' && was !== 'countdown') scrollTo(0, 0);
+});
 socket.on('shuffled', () => { mixing = Date.now() + 1500; hush(); if (loud()) cue('shuffle'); overlay(); });
 socket.on('me', m => { seat = m; drawn = -1; if (mode === 'room') paintRoom(); });
 socket.on('connect', () => run(async () => {
