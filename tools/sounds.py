@@ -109,5 +109,5 @@ def side(wm, wb):
 d = int(SR * LEAD); lead_duck = np.concatenate([np.ones(d), duck])
 left, right = side(1.0, .5), side(.86, .62); crowd = np.roll(crowd, 900)
 st = np.stack([left, right], 1) * np.minimum(1, (len(left) / SR - np.arange(len(left)) / SR) / 1.4)[:, None]
-st = st / np.abs(st).max() * .93
+st = st / np.abs(st).max() * .64  # headroom, so the MP3 does not clip
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-b:a", "128k", "public/sounds/party.mp3"], input=st.astype("<f4").tobytes(), check=True)
