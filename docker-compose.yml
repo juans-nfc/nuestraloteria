@@ -10,5 +10,16 @@ services:
       ACCESS_CODE: ${ACCESS_CODE:-}
     volumes:
       - loteria-data:/data
+
+  # Records the caller's voice once: docker compose run --rm voces
+  voces:
+    image: python:3.13-slim
+    profiles: [tools]
+    depends_on: [loteria]
+    volumes:
+      - loteria-data:/data
+      - ./tools:/tools:ro
+    command: sh -c "pip install -q --root-user-action=ignore --disable-pip-version-check edge-tts && python /tools/voces.py"
+
 volumes:
   loteria-data:

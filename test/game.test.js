@@ -76,7 +76,6 @@ test('sign-in: PIN, access key, language and restart', async () => {
   assert.ok(ok.token); await s.ask('lang', { lang: 'en' });
   assert.match((await s.ask('login', { name: 'ANA', pin: '9999' })).error, /PIN/);
   const { code } = await s.ask('create', { speed: 3, rule: 0 }); await s.ask('start');
-  await s.ask('chat', { text: '<img src=x onerror=alert(1)>' });
   await x.stop();
   x = await boot({ dbFile: file, accessCode: 'familia' }); s = await x.join();
   assert.equal((await s.ask('resume', { token: ok.token })).player.lang, 'en');
@@ -98,7 +97,7 @@ test('the TV can start, pause, resume, advance and replay, but not award or chan
   await tv.ask('next'); assert.equal(a.room.k, 2); assert.equal(a.room.status, 'paused');
   await tv.ask('go'); assert.equal(a.room.status, 'playing');
   await tv.ask('again'); assert.equal(a.room.status, 'playing', 'cannot wipe a running game');
-  for (const [ev, d] of [['award', { name: 'Beto' }], ['settings', { rule: 3 }], ['stop', {}], ['chat', { text: 'x' }]]) assert.ok((await tv.ask(ev, d)).error, ev);
+  for (const [ev, d] of [['award', { name: 'Beto' }], ['settings', { rule: 3 }], ['stop', {}]]) assert.ok((await tv.ask(ev, d)).error, ev);
   assert.ok((await other.ask('pause')).error); assert.ok((await b.ask('pause')).error);
   await a.ask('stop'); await tv.ask('again'); assert.equal(a.room.status, 'lobby'); assert.equal(a.room.players.length, 2);
   await stop();
@@ -127,5 +126,20 @@ test('everyone sees how many each player marked and how many they need', async (
   await b.ask('mark', { i: 0, on: true }); await b.ask('mark', { i: 1, on: true }); await b.ask('mark', { i: 1, on: false }); await wait(30);
   const p = a.room.players.find(x => x.name === 'Beto');
   assert.deepEqual([p.marks, p.need], [1, 15]);
+  await stop();
+});
+
+test('recorded voice: only existing files are listed, and ranges work for Safari', async () => {
+  const { mkdirSync, writeFileSync } = await import('node:fs'), { LINES } = await import('../voice.js');
+  const dir = `/tmp/lot-v-${process.pid}`, l = LINES.find(x => x.set === 'esm' && x.key === 'n0');
+  assert.equal(LINES.length, 4 * (54 * 2 + 3)); assert.ok(LINES.every(x => x.text.length > 1));
+  mkdirSync(`${dir}/${l.voice}`, { recursive: true }); writeFileSync(`${dir}/${l.file}`, '0123456789');
+  const { url, stop } = await boot({ voiceDir: dir });
+  assert.deepEqual(await (await fetch(url + '/voice/index.json')).json(), { esm: { n0: l.file } });
+  const r = await fetch(`${url}/voice/${l.file}`, { headers: { Range: 'bytes=0-1' } });
+  assert.equal(r.status, 206); assert.equal(r.headers.get('content-range'), 'bytes 0-1/10'); assert.equal(await r.text(), '01');
+  assert.equal(await (await fetch(`${url}/voice/${l.file}`)).text(), '0123456789');
+  assert.equal((await fetch(`${url}/voice/${l.file}`, { headers: { Range: 'bytes=50-' } })).status, 416);
+  for (const p of ['/voice/x/y.mp3', '/voice/%2e%2e/loteria.db', '/voice/es-MX-JorgeNeural/%2e%2e%2f%2e%2e%2floteria.db']) assert.equal((await fetch(url + p)).status, 404);
   await stop();
 });

@@ -1,6 +1,6 @@
 # Nuestra lotería
 
-Live lotería for friends: phones as tablas, a TV as the caller, chat, winners, game history and points. Spanish or English per player.
+Live lotería for friends: phones as tablas, a TV as the caller, winners, game history and points. Spanish or English per player.
 
 ## Install
 
@@ -48,6 +48,16 @@ It needs its own hostname. It does not run under a path such as `/loteria`.
 | Calling ¡Lotería! without having it | -1, at most -3 per game |
 
 Ties share the win: anyone who completed has 4 seconds to call it too. Games played alone are practice and are not saved. The host can delete a game they ran. The values are at the top of `public/game.js`.
+
+## Caller's voice
+
+The cards are called with recordings made by Edge TTS: Jorge and Dalia in Spanish, Guy and Jenny in English. Make them once, with the app running:
+
+```bash
+docker compose run --rm voces
+```
+
+They are kept in the data volume, so updates don't lose them. Run it again after changing a card's name or riddle, or if some failed: it only makes what is missing. Without recordings the app uses each device's own voice, which also says the winner's name. Edge TTS is an unofficial way to use Microsoft's service and may stop working; recordings already made keep playing.
 
 ## Update
 

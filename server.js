@@ -1,11 +1,12 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomInt } from 'node:crypto';
 import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { openDb } from './db.js';
+import { LINES, recorded } from './voice.js';
 import { MARKERS } from './public/markers.js';
 import { DECK, SPEEDS, RULES, WIN_POINTS, PLAY_POINTS, FALSE_CLAIM, MAX_FALSE, shuffle, tablaFor, winningCells, wonAt, missing } from './public/game.js';
 
@@ -14,19 +15,32 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
 
-export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, unit = 1000, lastMs = 60000 } = {}) {
+export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), accessCode = '', tieMs = 4000, unit = 1000, lastMs = 60000 } = {}) {
   const db = openDb(dbFile), rooms = new Map(), timers = new Map(), tries = new Map();
 
   // ---------- web ----------
   const server = http.createServer(async (req, res) => {
     const headers = {
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
-      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'"
+      'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; media-src 'self' data:; frame-ancestors 'none'; base-uri 'none'"
     };
     try {
       const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (path === '/health') { res.writeHead(200, headers); return res.end('ok'); }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, headers); return res.end(); }
+      if (path === '/voice/lines.json' || path === '/voice/index.json') {
+        res.writeHead(200, { ...headers, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return res.end(JSON.stringify(path === '/voice/lines.json' ? LINES : recorded(voiceDir)));
+      }
+      if (path.startsWith('/voice/')) {
+        const m = /^\/voice\/([A-Za-z-]+)\/([0-9a-f]{16}\.mp3)$/.exec(path); if (!m) throw 0;
+        const body = await readFile(join(voiceDir, m[1], m[2])), h = { ...headers, 'Content-Type': 'audio/mpeg', 'Accept-Ranges': 'bytes', 'Cache-Control': 'public, max-age=31536000, immutable' };
+        // Safari only plays audio from servers that answer range requests.
+        const g = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''), a = g ? +g[1] : 0, z = g && g[2] ? Math.min(+g[2], body.length - 1) : body.length - 1;
+        if (g && (a > z || a >= body.length)) { res.writeHead(416, { ...h, 'Content-Range': `bytes */${body.length}` }); return res.end(); }
+        res.writeHead(g ? 206 : 200, { ...h, 'Content-Length': z - a + 1, ...(g ? { 'Content-Range': `bytes ${a}-${z}/${body.length}` } : {}) });
+        return res.end(req.method === 'HEAD' ? undefined : body.subarray(a, z + 1));
+      }
       const page = path === '/' || /^\/(j|tv)(\/[A-Za-z]{0,6})?\/?$/.test(path);
       const file = normalize(join(PUB, page ? 'index.html' : path));
       if (!file.startsWith(PUB)) throw 0;
@@ -42,7 +56,7 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
   const tvs = r => [...(io.sockets.adapter.rooms.get(r.code) || [])].filter(s => io.sockets.sockets.get(s)?.data.tv).length;
   const view = r => ({
     code: r.code, status: r.status, speed: r.speed, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
-    left: r.nextAt ? Math.max(0, r.nextAt - Date.now()) : 0, tvs: tvs(r), chat: r.chat, end: r.end,
+    left: r.nextAt ? Math.max(0, r.nextAt - Date.now()) : 0, tvs: tvs(r), end: r.end,
     claims: r.claims.map(c => ({ id: c.id, name: c.name })),
     players: r.players.map(p => ({ id: p.id, name: p.name, tabla: p.tabla, on: online(r, p.id), marks: p.marks.filter(Boolean).length, need: missing(p.marks, r.rule) }))
   });
@@ -189,7 +203,7 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
       if (!int(d.speed, SPEEDS.length) || !int(d.rule, RULES.length)) say('Revisa las opciones.', "Check the options.");
       if (limited('room:' + s.data.player.id, 20)) say('Ya creaste muchas salas. Espera unos minutos.', "You've created a lot of rooms. Wait a few minutes.");
       let code; do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], claims: [], chat: [], end: null, updated: Date.now() };
+      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], claims: [], end: null, updated: Date.now() };
       rooms.set(code, r); enter(r); push(r);
       return { code, me: mine(r, s.data.player.id) };
     });
@@ -280,15 +294,6 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
       push(r);
       return { won: true };
     });
-    on('chat', (d, r) => {
-      if (!r) say('Entra a una sala para escribir.', "Join a room to send messages.");
-      const t = text(d.text, 200); if (!t) return;
-      if (Date.now() - (s.data.last || 0) < 600) say('Más despacio.', "Slow down a little.");
-      s.data.last = Date.now();
-      const m = { n: (r.chat.at(-1)?.n || 0) + 1, id: s.data.player.id, name: s.data.player.name, text: t, at: Date.now() };
-      r.chat = [...r.chat, m].slice(-50); push(r);
-    });
-
     // ---- records ----
     on('board', d => { if (!s.data.player && !room()) say('Entra primero.', "Sign in first."); const n = new Date(); return { rows: db.board(d.month ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0) }; }, { auth: false });
     on('history', () => ({ games: db.history() }));

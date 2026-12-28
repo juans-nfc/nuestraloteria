@@ -4,7 +4,7 @@ ENV NODE_ENV=production PORT=5070 DB_FILE=/data/loteria.db
 RUN apk add --no-cache tzdata && mkdir /data && chown node:node /data
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
-COPY server.js db.js ./
+COPY server.js db.js voice.js ./
 COPY public ./public
 USER node
 VOLUME /data
