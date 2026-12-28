@@ -57,8 +57,8 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .one .strip{margin:0 -8px;padding:0 8px;gap:6px}.one .strip:empty{display:none}.one .strip li{display:flex;gap:6px;align-items:center;padding:4px 10px;border-radius:9px;font-size:14px}.one .strip span{font-size:13px}
 .one .info{font-size:13px;line-height:1.2}
 .one #fit{flex:1;min-height:0;container-type:size;display:flex;justify-content:center;align-items:center}.one #tabla{gap:4px;padding:6px;margin:0;width:min(100cqw,560px,calc((100cqh - 24px)/1.26 + 24px));max-width:none}
-.one .acts .lot{min-height:52px}main.room:has(.one){padding:8px 8px 40px}
-@media(min-width:900px){.play.one{height:calc(100dvh - 28px)}main.room:has(.one){padding:14px 16px 40px}.one #now{grid-template-columns:84px minmax(0,1fr)}.one #rid{font-size:16px}.one #past svg{width:34px}}
+.one .acts .lot{min-height:52px}main.room:has(.one){padding:8px}
+@media(min-width:900px){.play.one{height:calc(100dvh - 28px)}main.room:has(.one){padding:14px 16px}.one #now{grid-template-columns:84px minmax(0,1fr)}.one #rid{font-size:16px}.one #past svg{width:34px}}
 .top .code2{flex:1;justify-content:flex-start;gap:8px;background:none;border:0;color:#fff;padding:0;font:400 22px "Bowlby One",Impact,sans-serif}.code2 svg{width:20px;flex:none}
 #dqr .qr{display:block;width:min(240px,70%);margin:0 auto 12px;border-radius:12px;border:2px solid var(--k)}#dqr:empty{display:none}
 .join{display:flex;gap:2vmin;align-items:center}.join .qr{width:22vmin;border-radius:1.4vmin;flex:none}.join span{font-weight:800;font-size:clamp(15px,1.6vmax,26px)}.join .d{font-size:clamp(28px,3.8vmax,64px);line-height:1.05}.join .past{margin-top:1vmin}.join .past svg{width:clamp(32px,4.6vmax,78px)}
@@ -75,3 +75,4 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 .lob .who{flex:1;flex-wrap:nowrap;overflow-x:auto}.lob .who span{flex:none;white-space:nowrap}
 .acts .grow{flex:1;font-size:16px;min-height:52px}
 @media(max-width:400px){.acts{gap:6px}.acts .q{padding:0 8px}.acts .lot{font-size:20px;padding:0 6px}.lob .line button{padding:0 9px}}
+#ctl{display:flex;gap:6px;flex:none}#ctl:empty{display:none}.ic{width:48px;min-height:44px;padding:0}.ic svg{width:22px}.ic b{font-size:20px}.info>span{flex:1}.info #rl{text-align:right}

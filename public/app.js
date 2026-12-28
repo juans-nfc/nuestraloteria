@@ -155,10 +155,11 @@ const roomShell = () => {
   app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="play"><div class="top"><button class="d code2" data-a="invite" aria-label="${t('Sala', 'Room')} ${esc(room.code)}. ${t('Ver código QR', 'Show QR code')}"><span>${esc(room.code)}</span><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="currentColor" d="M0 0h9v9H0zM2 2v5h5V2zM12 0h9v9h-9zM14 2v5h5V2zM0 12h9v9H0zM2 14v5h5v-5zM3 3h3v3H3zM15 3h3v3h-3zM3 15h3v3H3zM12 12h3v3h-3zM18 12h3v3h-3zM15 15h3v3h-3zM12 18h3v3h-3zM18 18h3v3h-3z" fill-rule="evenodd"/></svg></button><button class="q" data-a="invite" id="inv" aria-label="${t('Invitar', 'Invite')}">${both(t('Invitar', 'Invite'), icon('<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>'))}</button><button class="q" data-a="voice" id="voz"></button>${fxBtn()}${langBtn()}<button class="q" data-a="leave" aria-label="${t('Salir', 'Leave')}">${both(t('Salir', 'Leave'), icon('<path d="M6 6l12 12M18 6L6 18"/>'))}</button></div>
   <div id="lobby"></div><div id="host2"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
+  <div class="info"><span id="tn"></span><div id="ctl"></div><span id="rl"></span></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
-  <div class="info"><span id="tn"></span><span id="rl"></span></div><div id="fit"><div id="tabla"></div></div>
+  <div id="fit"><div id="tabla"></div></div>
   <div class="acts"><button class="q" data-a="markers" id="mk"></button><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button><button class="q" id="pz"></button></div></div>
-  <div class="panel" id="ctl"></div></div></main>`;
+</div></main>`;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
 const nowPlaying = () => {
@@ -200,13 +201,12 @@ const paintRoom = () => {
   const sw = $('#sw'); sw.hidden = !(st === 'lobby' && seat) && !(over && host); sw.dataset.a = over ? 'result' : 'swap'; sw.textContent = over ? t('Ver resultado', 'See results') : t('Cambiar tabla', 'New tabla');
   sw.classList.toggle('grow', $('#lot').hidden); $('#mk').hidden = !seat || over;
   // organizer
-  $('#ctl').hidden = !(host && live);
-  set($('#ctl'), host && live ? `<h2>${t('Organizar', 'Host controls')}</h2><div class="row"><button class="q" data-a="next">${t('Siguiente', 'Next')}</button><button class="q" data-a="shuffle">${t('Barajar', 'Shuffle')}</button></div>
-    <details class="mt"><summary>${t("Ganó alguien sin celular", "Someone without a phone won")}</summary><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
-    <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
-    <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre de quien ganó', 'Winner name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form></details>
-    <button class="q wide mt" data-a="stop">${t("Terminar sin ganador", "End with no winner")}</button>`
-    : '');
+  set($('#ctl'), host && live ? [
+    ['next', t('Siguiente carta', 'Next card'), '<path d="M5 5l9 7-9 7z" fill="currentColor"/><path d="M19 5v14"/>'],
+    ['shuffle', t('Barajar y empezar de nuevo', 'Shuffle and start over'), '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.3 4-3M13.5 10c1-1.7 2.2-3 4-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/>'],
+    ['nophone', t('Ganó alguien sin celular', 'Someone without a phone won'), '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 3.5 1.5 5 4 5M17 5h3.5c0 3.5-1.5 5-4 5M12 14v4M8 20h8"/>'],
+    ['stop', t('Terminar sin ganador', 'End with no winner'), '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>']
+  ].map(([a, n, d]) => `<button class="q ic" data-a="${a}" aria-label="${n}" title="${n}">${icon(d)}</button>`).join('') : '');
   set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
   const race = live && room.players.length ? raceHtml(60) : '';
   $('main').classList.toggle('racing', !!race);
@@ -270,6 +270,8 @@ const paintTv = () => {
 
 // ---------- actions ----------
 const twice = (b, q = t('¿Seguro?', 'Sure?')) => { if (b.dataset.sure) return true; const o = b.innerHTML; b.dataset.sure = 1; b.innerHTML = q; setTimeout(() => { if (b.isConnected) { b.innerHTML = o; delete b.dataset.sure; } }, 3000); return false; };
+// Icon buttons have no room for a question, so it goes in the message at the bottom
+const sure = (b, short, long) => { if (twice(b, b.classList.contains('ic') ? '<b>?</b>' : short)) return true; if (b.classList.contains('ic')) toast(long); return false; };
 const A = {
   lang: async () => {
     useLang(lang === 'en' ? 'es' : 'en');
@@ -285,6 +287,12 @@ const A = {
   marker: async b => {
     await ask('marker', { marker: b.dataset.id }); me.marker = b.dataset.id; dlg.close();
     document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
+  },
+  nophone: () => {
+    dlg.innerHTML = `<h2>${t("Ganó alguien sin celular", "Someone without a phone won")}</h2><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
+    <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
+    <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre', 'Name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form><button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`;
+    dlg.showModal();
   },
   setup: () => {
     dlg.innerHTML = `<h2>${t('Reglas del juego', 'Game rules')}</h2>${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="close">${t('Listo', 'Done')}</button>`;
@@ -305,8 +313,8 @@ const A = {
   start: () => ask('start'), pause: () => ask('pause'), go: () => ask('go'), next: () => ask('next'), takeover: () => ask('takeover'),
   again: async () => { await ask('again'); if (dlg.open) dlg.close(); },
   // During a game shuffling starts over, so it asks first.
-  shuffle: b => (room.status === 'lobby' || twice(b, t('¿Empezar de nuevo?', 'Start over?'))) && ask('shuffle'),
-  stop: b => twice(b) && ask('stop'),
+  shuffle: b => (room.status === 'lobby' || sure(b, t('¿Empezar de nuevo?', 'Start over?'), t('Toca otra vez para barajar y empezar de nuevo.', 'Tap again to shuffle and start over.'))) && ask('shuffle'),
+  stop: b => sure(b, t('¿Seguro?', 'Sure?'), t('Toca otra vez para terminar sin ganador.', 'Tap again to end with no winner.')) && ask('stop'),
   mark: async b => {
     const i = +b.dataset.i, on = !seat.marks[i], paint = v => { seat.marks[i] = v; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); };
     if (['lobby', 'ended', 'countdown'].includes(room.status)) return;
