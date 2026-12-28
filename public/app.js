@@ -204,7 +204,6 @@ const paintRoom = () => {
   set($('#ctl'), host && live ? [
     ['next', t('Siguiente carta', 'Next card'), '<path d="M5 5l9 7-9 7z" fill="currentColor"/><path d="M19 5v14"/>'],
     ['shuffle', t('Barajar y empezar de nuevo', 'Shuffle and start over'), '<path d="M3 7h3.5c5 0 6 10 11 10H21M3 17h3.5c1.8 0 3-1.3 4-3M13.5 10c1-1.7 2.2-3 4-3H21M18 4l3 3-3 3M18 14l3 3-3 3"/>'],
-    ['nophone', t('Ganó alguien sin celular', 'Someone without a phone won'), '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 5H3.5c0 3.5 1.5 5 4 5M17 5h3.5c0 3.5-1.5 5-4 5M12 14v4M8 20h8"/>'],
     ['stop', t('Terminar sin ganador', 'End with no winner'), '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>']
   ].map(([a, n, d]) => `<button class="q ic" data-a="${a}" aria-label="${n}" title="${n}">${icon(d)}</button>`).join('') : '');
   set($('#host2'), !host && hostOn === false ? `<button class="q wide" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
@@ -288,12 +287,6 @@ const A = {
     await ask('marker', { marker: b.dataset.id }); me.marker = b.dataset.id; dlg.close();
     document.querySelectorAll('#tabla .mk').forEach((x, i) => { x.innerHTML = markerSvg(me.marker, i); }); paintRoom();
   },
-  nophone: () => {
-    dlg.innerHTML = `<h2>${t("Ganó alguien sin celular", "Someone without a phone won")}</h2><p class="sm">${t("Para tablas impresas o mandiles. Revisa la tabla y dale los puntos.", "For printed tablas or aprons. Check the tabla and give them the points.")}</p>
-    <form class="say mt" data-f="check"><input id="ctab" inputmode="numeric" maxlength="4" placeholder="${t('Número de tabla', 'Tabla number')}" aria-label="${t('Número de tabla', 'Tabla number')}"><button class="q">${t('Verificar', 'Check')}</button></form><p id="cres" role="status"></p>
-    <form class="say mt" data-f="award"><input id="wname" maxlength="20" placeholder="${t('Nombre', 'Name')}" aria-label="${t('Nombre de quien ganó', 'Winner name')}" autocomplete="off"><button>${t('Dar victoria', 'Give the win')}</button></form><button class="q wide mt" data-a="close">${t('Cerrar', 'Close')}</button>`;
-    dlg.showModal();
-  },
   setup: () => {
     dlg.innerHTML = `<h2>${t('Reglas del juego', 'Game rules')}</h2>${rulesHtml(room.rule)}<div class="row">${speedHtml(room.speed)}</div><button class="wide mt" data-a="close">${t('Listo', 'Done')}</button>`;
     dlg.showModal();
@@ -327,8 +320,6 @@ const F = {
   login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
   join: async () => enterRoom(await ask('join', { code: $('#code').value })),
   create: async () => { const o = { rule: rule(), speed: +$('#speed').value }; store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
-  check: async () => { const s = $('#ctab').value.trim(); if (!/^\d{1,4}$/.test(s)) return toast(t("Escribe el número de la tabla.", "Enter the tabla number.")); const { at } = await ask('check', { tabla: +s }); $('#cres').textContent = at ? `${t('Sí ganó, con la carta', 'Yes, it won with card')} ${at}: ${card(room.called[at - 1]).name}.` : t("Todavía no gana.", "Not a winner yet."); },
-  award: () => ask('award', { name: $('#wname').value }),
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(['hi'], t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b)); });
