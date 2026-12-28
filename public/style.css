@@ -85,3 +85,10 @@ dialog{width:min(560px,94vw);max-height:88vh;border:0;border-radius:18px;backgro
 #side .race{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .one .strip{gap:5px}.one .strip li{padding:3px 4px 3px 9px;gap:6px}.one .strip b{max-width:84px;overflow:hidden;text-overflow:ellipsis}.one .strip li>span{min-width:22px;border-radius:7px;background:var(--line);color:inherit;text-align:center;font-weight:800;padding:1px 5px}.one .strip .hot>span{background:#e2186c;color:#fff}
 .one .strip li{background:var(--y);color:var(--k);border-color:var(--k);font-weight:800}.one .strip li>span{background:var(--k);color:#fff}.one .strip .hot{border-color:#fff}.one .strip .hot>span{background:#e2186c}
+/* Current card, its words, and the earlier cards at full height; as many as fit show, the rest wrap out of sight */
+.one #now{grid-template-columns:62px minmax(0,1fr) 128px;align-items:stretch}.one #now>div:nth-child(2){display:block;align-self:center}.one #now #past{grid-column:auto;grid-row:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:center;gap:12px 4px;overflow:hidden;height:78px}.one #now #past svg{display:block;width:40px;margin-block:14px}.one #now #past svg:nth-child(n+4){display:none}
+.one #rid{-webkit-line-clamp:3;min-height:0}
+@media(max-width:699px){.one #nm{font-size:17px;line-height:1.05}.one #rid{font-size:13px}}
+@media(min-width:700px){.one #now{grid-template-columns:84px minmax(170px,1fr) auto}.one #now #past{height:auto;flex-wrap:nowrap;gap:8px}.one #now #past svg{width:84px;margin:0;flex:none}.one #now #past svg:nth-child(n+4){display:block}.one #now #past svg:nth-child(n+5){display:none}.one #nm{font-size:24px}}
+@media(min-width:860px){.one #now #past svg:nth-child(n+5){display:block}}
+@media(max-width:400px){.one #rid{-webkit-line-clamp:4}}
