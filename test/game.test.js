@@ -145,21 +145,17 @@ test('recorded voice: only existing files are listed, and ranges work for Safari
   await stop();
 });
 
-test('tablas are different and the first one to complete is alone, also with late arrivals and full rooms', async t => {
+test('tablas are different and the first one to complete is alone', async t => {
   const { app, join, stop } = await boot({ unit: 1000 }); t.after(stop);
   const all = []; for (let i = 0; i < 9; i++) all.push(await join('Jugador ' + i));
-  const [a, ...rest] = all, late = rest[7], { code } = await a.ask('create', { speed: 3, rule: 0 });
-  const single = r => { const at = r.players.map(p => wonAt(p.tabla, r.deck, r.rule)).sort((x, y) => x - y); assert.ok(at[0] < at[1], `rule ${r.rule}: ${at}`); };
-  for (const s of rest.slice(0, 7)) await s.ask('join', { code });
+  const [a, ...rest] = all, { code } = await a.ask('create', { speed: 3, rule: 0 });
+  for (const s of rest) await s.ask('join', { code });
   for (let round = 0; round < 40; round++) {
     await a.ask('settings', { rule: round % 4 }); await a.ask('start');
-    const r = app.rooms.get(code); single(r);
-    await a.ask('next'); await a.ask('next');
-    await late.ask('join', { code });
-    assert.equal(r.players.length, 9); single(r);
+    const r = app.rooms.get(code), at = r.players.map(p => wonAt(p.tabla, r.deck, r.rule)).sort((x, y) => x - y);
+    assert.ok(at[0] < at[1], `rule ${r.rule}: ${at}`);
     assert.equal(new Set(r.players.map(p => p.tabla)).size, 9); assert.ok(r.players.every(p => p.tabla > 100));
-    assert.ok(wonAt(r.players.at(-1).tabla, r.deck, r.rule) > r.k);
-    await a.ask('stop'); await late.ask('leave'); await a.ask('again');
+    await a.ask('stop'); await a.ask('again');
   }
 });
 
@@ -209,5 +205,12 @@ test('leaving and coming back during a game keeps the same tabla, and it cannot 
   const { tablas } = await b.ask('tablas');
   assert.ok((await b.ask('swap', { tabla: tablas[0] })).error); assert.ok((await b.ask('swap')).error);
   const c = await join('Chuy'), late = await c.ask('join', { code });
-  assert.equal(late.fresh, false); assert.ok((await c.ask('swap', { tabla: tablas[0] })).error);
+  assert.equal(late.me, null); assert.equal(late.fresh, false); await wait(20);
+  assert.equal(c.room.players.length, 2, 'latecomers watch'); assert.ok(c.room.called.length > 0);
+  assert.ok((await c.ask('swap', { tabla: tablas[0] })).error); assert.ok((await c.ask('claim')).error);
+  await a.ask('stop'); await a.ask('again'); await wait(20);
+  assert.ok(c.seat.tabla > 100); assert.equal(c.room.players.length, 3);
+  b.close(); await wait(30);                    // a phone that just went to sleep keeps its seat
+  await a.ask('start'); await wait(20); assert.equal(c.room.players.length, 3);
+  const b2 = await join('Beto'); assert.ok((await b2.ask('join', { code })).me);
 });

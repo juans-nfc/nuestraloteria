@@ -14,6 +14,7 @@ const PUB = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.mp3': 'audio/mpeg' };
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
+const AWAY = 3 * 60e3; // a phone that just locked its screen keeps its seat when the game starts
 
 export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), accessCode = '', unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 1500 } = {}) {
   const db = openDb(dbFile), rooms = new Map(), timers = new Map(), tries = new Map();
@@ -69,17 +70,11 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     clear(r); r.nextAt = Date.now() + ms;
     timers.set(r.code, setTimeout(() => { try { f(); } catch (e) { console.error(e); } }, ms));
   };
-  // Every tabla in a room is different, and the first one to win is alone on its card. Numbers up to 100 are
-  // left for the printed tablas. Someone who joins a running game gets one that has not won yet.
+  // Every tabla in a room is different. Numbers up to 100 are left for the printed tablas.
   const seat = (p, r, want) => {
-    const others = r ? r.players.filter(x => x.id !== p.id) : [], used = new Set(others.map(x => x.tabla));
-    const running = r && r.status !== 'lobby' && r.status !== 'ended';
-    const wins = running ? others.map(x => wonAt(x.tabla, r.deck, r.rule)) : [], first = Math.min(...wins.filter(x => x > r?.k));
-    if (want && !running && !used.has(want)) return { id: p.id, name: p.name, tabla: want, keep: true, marks: Array(16).fill(false), bad: 0 };
-    let tabla, n = 0, at;
-    do { tabla = randomInt(101, 10000); at = running ? wonAt(tabla, r.deck, r.rule) : 0; }
-    while (used.has(tabla) || (running && n++ < 600 && (at <= r.k || at === first || (n < 300 && wins.includes(at)))));
-    return { id: p.id, name: p.name, tabla, marks: Array(16).fill(false), bad: 0 };
+    const used = new Set(r ? r.players.filter(x => x.id !== p.id).map(x => x.tabla) : []), keep = !!want && !used.has(want);
+    let tabla = want; if (!keep) do tabla = randomInt(101, 10000); while (used.has(tabla));
+    return { id: p.id, name: p.name, tabla, keep, marks: Array(16).fill(false), bad: 0 };
   };
   // Shuffles until every tabla completes with its own card. With many players or a full card that may not exist, so then only the first one does.
   const deal = r => {
@@ -242,9 +237,9 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       const r = rooms.get(String(d.code || '').toUpperCase());
       if (!r) say('No encontramos esa sala. Revisa el código.', "We can't find that room. Check the code.");
       const id = s.data.player.id; let fresh = false;
-      if (!r.players.some(p => p.id === id) && r.host !== id && r.status !== 'ended') {
+      if (!r.players.some(p => p.id === id) && r.host !== id && r.status === 'lobby') { // once it starts nobody new sits down
         if (r.players.length >= 60) say('La sala está llena.', "The room is full.");
-        r.players.push(seat(s.data.player, r)); fresh = r.status === 'lobby';
+        r.players.push(seat(s.data.player, r)); fresh = true;
       }
       enter(r); push(r);
       return { code: r.code, me: mine(r, id), fresh };
@@ -272,7 +267,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       r.players = d.play ? (r.players.some(p => p.id === id) ? r.players : [...r.players, seat(s.data.player, r)]) : r.players.filter(p => p.id !== id);
       push(r); return { me: mine(r, id) };
     }, H);
-    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); r.deck = deal(r); mix(r); }, HT);
+    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id) || Date.now() - (p.seen || 0) < AWAY); r.deck = deal(r); mix(r); }, HT);
     // Before a game it just mixes the cards. During one it starts over: same tablas, no marks, new order.
     on('shuffle', (d, r) => {
       if (r.status === 'ended') return;
@@ -315,7 +310,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
         if (!int(d.tabla, 10000) || d.tabla <= 100) say('Escoge una tabla de la lista.', 'Choose a tabla from the list.');
         if (r.players.some(x => x !== p && x.tabla === d.tabla)) say('Alguien más ya escogió esa tabla.', 'Someone else already chose that tabla.');
       }
-      p.keep = false; Object.assign(p, seat(p, r, d.tabla)); push(r);
+      Object.assign(p, seat(p, r, d.tabla)); push(r);
       return { me: mine(r, p.id) };
     });
     on('tablas', (d, r) => {
@@ -355,7 +350,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       if (typeof cb !== 'function' || typeof d?.url !== 'string' || d.url.length > 200 || !/^https?:\/\//.test(d.url)) return;
       try { cb({ svg: await QRCode.toDataURL(d.url, { margin: 2, width: 480, color: { dark: '#2a1230', light: '#fff6e0' } }) }); } catch { cb({}); }
     });
-    s.on('disconnecting', () => { const r = room(); if (r) setImmediate(() => rooms.has(r.code) && push(r)); });
+    s.on('disconnecting', () => { const r = room(), p = r?.players.find(x => x.id === s.data.player?.id); if (p) p.seen = Date.now(); if (r) setImmediate(() => rooms.has(r.code) && push(r)); });
   });
 
   return {

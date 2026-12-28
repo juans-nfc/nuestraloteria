@@ -180,7 +180,7 @@ const roomShell = () => {
   <div id="now" class="panel"><div id="cur"></div><div><div class="pline"><div class="prog"><i></i></div><span class="cnt"></span></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p></div><div id="pw"><span class="cnt"></span><div id="past" aria-label="${t('Cartas anteriores', 'Earlier cards')}"></div></div></div>
   <div class="info"><p><span id="tn"></span><span id="rl"></span></p><div id="ctl"></div><button class="q ic" data-a="markers" id="mk"></button></div>
   <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
-  <div id="fit"><div id="board"><div id="tabla"></div><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside></div></div>
+  <div id="fit"><div id="board"><div id="tabla"></div><div class="panel" id="wait" hidden></div><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside></div></div>
   <div class="acts"><button class="q" id="sw"></button><button class="lot" data-a="claim" id="lot">¡Lotería!</button></div></div>
 </div></main>`;
 };
@@ -221,7 +221,9 @@ const paintRoom = () => {
     $('#tabla').innerHTML = tablaFor(seat.tabla).map((c, i) => `<button data-a="mark" data-i="${i}" class="${seat.marks[i] ? 'on' : ''}" aria-pressed="${!!seat.marks[i]}" aria-label="${card(c).name}">${svg(c)}<span class="mk">${markerSvg(me.marker, i)}</span></button>`).join('');
   }
   set($('#mk'), markerSvg(me.marker)); $('#mk').title = t('Ficha', 'Marker'); $('#mk').setAttribute('aria-label', t('Cambiar ficha', 'Change marker'));
-  $('.play').classList.toggle('one', !!seat); $('#inv').hidden = st === 'lobby';
+  $('.play').classList.toggle('one', !!seat || st !== 'lobby');
+  const wait = !seat && st !== 'lobby'; $('#wait').hidden = !wait;
+  if (wait) set($('#wait'), `<h2>${live ? t('Ya empezó la partida', 'The game already started') : t('Ya casi te toca', 'You are up next')}</h2><p>${t('Quédate aquí. En la próxima ronda escoges tu tabla.', 'Stay here. You will choose your tabla for the next round.')}</p>`); $('#inv').hidden = st === 'lobby';
   // The big button is always the next thing to do
   const over = st === 'ended', [act, label] = st === 'lobby' ? ['start', t('Empezar', 'Start')] : over ? (host ? ['again', t('Otra ronda', 'Another round')] : ['result', t('Ver resultado', 'See results')]) : ['claim', '¡Lotería!'];
   $('#lot').dataset.a = act; $('#lot').textContent = label; $('#lot').hidden = st === 'lobby' ? !host : !over && !seat;
@@ -271,7 +273,7 @@ const paintTv = () => {
     shownK = -1; spoken = 0;
     set($('#stage'), `<div class="big">${qrImg()}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
   } else {
-    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="pline"><div class="prog"><i></i></div><span class="cnt">${countHtml()}</span></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para entrar', 'Scan to join')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
+    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="pline"><div class="prog"><i></i></div><span class="cnt">${countHtml()}</span></div><p id="tvr"></p><div class="join">${qrImg()}<div><span>${t('Escanea para la próxima ronda', 'Scan to join the next round')}</span><div class="d">${esc(room.code)}</div><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div></div><ul class="race" id="tvp"></ul></div>`);
     set($('#tvp'), raceHtml(6));
     $('#tvr').textContent = st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
@@ -385,7 +387,10 @@ socket.on('room', r => {
   if (r.status === 'countdown' && was !== 'countdown') scrollTo(0, 0);
 });
 socket.on('shuffled', () => { mixing = Date.now() + 1500; hush(); if (loud()) cue('shuffle'); overlay(); });
-socket.on('me', m => { seat = m; drawn = -1; if (mode === 'room') paintRoom(); });
+socket.on('me', m => {
+  const waiting = !seat; seat = m; drawn = -1; if (mode !== 'room') return;
+  paintRoom(); if (waiting && m && room?.status === 'lobby') run(() => A.pick());
+});
 socket.on('connect', () => run(async () => {
   if (isTv) { if (mode === 'tv') await ask('watch', { code: room.code }); else showTvStart(); return; }
   const token = store.get('token');
