@@ -169,14 +169,14 @@ test('countdown before the first card, and shuffling starts over with clean tabl
   let mixed = 0; b.on('shuffled', () => mixed++);
   await a.ask('shuffle'); assert.equal(b.room.status, 'lobby');
   assert.ok((await b.ask('shuffle')).error, 'only the host or the TV');
-  await a.ask('start'); await wait(10); assert.equal(b.room.status, 'countdown'); assert.equal(b.room.k, 0); assert.ok(b.room.left > 0 && b.room.left <= 200);
+  await a.ask('start'); await wait(10); assert.equal(b.room.status, 'countdown'); assert.equal(b.room.k, 0); assert.ok(b.room.left > 0 && b.room.left > 200 && b.room.left <= 280);
   assert.ok((await b.ask('claim')).error);
-  await wait(260); assert.equal(b.room.status, 'playing'); assert.equal(b.room.k, 1);
+  await wait(340); assert.equal(b.room.status, 'playing'); assert.equal(b.room.k, 1);
   await a.ask('pause'); while (a.room.k < 54) await a.ask('next');
   await b.ask('mark', { i: 0, on: true });
   const r = app.rooms.get(code), deck = r.deck, tablas = r.players.map(p => p.tabla);
   await a.ask('shuffle'); await wait(20);
   assert.equal(b.room.status, 'countdown'); assert.equal(b.room.k, 0); assert.notDeepEqual(r.deck, deck);
   assert.deepEqual(r.players.map(p => p.tabla), tablas); assert.ok(b.seat.marks.every(x => !x));
-  await wait(340); assert.equal(b.room.k, 1); assert.equal(mixed, 2);
+  await wait(340); assert.equal(b.room.k, 1); assert.equal(mixed, 3);
 });

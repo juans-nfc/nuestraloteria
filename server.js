@@ -104,6 +104,8 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     if (!countMs) return draw(r);
     r.status = 'countdown'; later(r, countMs + extra, () => draw(r)); push(r);
   };
+  // Everyone sees the cards being shuffled first
+  const mix = r => { io.to(r.code).emit('shuffled'); countdown(r, countMs ? mixMs : 0); };
   const finish = (r, winners, byHost = false) => {
     clear(r);
     const others = Math.max(0, r.players.length - 1);
@@ -266,14 +268,13 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       r.players = d.play ? (r.players.some(p => p.id === id) ? r.players : [...r.players, seat(s.data.player, r)]) : r.players.filter(p => p.id !== id);
       push(r); return { me: mine(r, id) };
     }, H);
-    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); r.deck = deal(r); countdown(r); }, HT);
+    on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id)); r.deck = deal(r); mix(r); }, HT);
     // Before a game it just mixes the cards. During one it starts over: same tablas, no marks, new order.
     on('shuffle', (d, r) => {
       if (r.status === 'ended') return;
-      io.to(r.code).emit('shuffled');
-      if (r.status === 'lobby') { r.deck = shuffle(randomInt(2 ** 31)); return; }
+      if (r.status === 'lobby') { r.deck = shuffle(randomInt(2 ** 31)); io.to(r.code).emit('shuffled'); return; }
       clear(r); for (const p of r.players) { p.marks = Array(16).fill(false); p.bad = 0; }
-      r.deck = deal(r); sendSeats(r); countdown(r, countMs ? mixMs : 0);
+      r.deck = deal(r); sendSeats(r); mix(r);
     }, HT);
     on('pause', (d, r) => { if (r.status !== 'playing') return; clear(r); r.status = 'paused'; push(r); }, HT);
     on('go', (d, r) => { if (r.status !== 'paused') return; draw(r); }, HT);
