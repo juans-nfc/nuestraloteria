@@ -8,6 +8,6 @@ export const MARKERS = {
   dime: ['Dime', 'Dime', `<g transform="translate(9 9) scale(.82)">${coin('#a9b0b7', '#dfe3e7', '#4a5159', '10¢', true)}</g>`, true],
   peso: ['Peso', 'Peso', coin('#d9a520', '#d5dade', '#4a3a08', '$10'), true],
   x: ['X roja', 'Red X', '<path d="M20 20L80 80M80 20L20 80" stroke="#fff6e0" stroke-width="27" stroke-linecap="round"/><path d="M20 20L80 80M80 20L20 80" stroke="#d7263d" stroke-width="17" stroke-linecap="round"/>', false],
-  arrow: ['Flecha verde', 'Green arrow', '<path d="M36 8H64V46H86L50 92L14 46H36Z" fill="#1fa35c" stroke="#fff6e0" stroke-width="6" stroke-linejoin="round"/>', false]
+  check: ['Palomita verde', 'Green check', '<path d="M16 54L40 78L84 24" fill="none" stroke="#fff6e0" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 54L40 78L84 24" fill="none" stroke="#1fa35c" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>', false]
 };
 export const markerSvg = (id, i = 0) => { const m = MARKERS[id] || MARKERS.bean; return `<svg viewBox="0 0 100 100" aria-hidden="true"${m[3] ? ` style="transform:rotate(${i * 47 % 60 - 30}deg)"` : ''}>${m[2]}</svg>`; };

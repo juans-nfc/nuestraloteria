@@ -26,6 +26,7 @@ export function openDb(file) {
   `);
   // Databases made before players could choose a marker
   if (!db.prepare('PRAGMA table_info(players)').all().some(c => c.name === 'marker')) db.exec('ALTER TABLE players ADD COLUMN marker TEXT');
+  db.exec("UPDATE players SET marker = 'check' WHERE marker = 'arrow'"); // the check replaced an arrow
   const q = {
     byKey: db.prepare('SELECT * FROM players WHERE key = ?'),
     add: db.prepare('INSERT INTO players(id, name, key, pin, created) VALUES(?,?,?,?,?)'),
