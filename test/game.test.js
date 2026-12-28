@@ -197,3 +197,17 @@ test('players choose a tabla: no repeats, kept for the next round, random otherw
   assert.notEqual((await a.ask('swap')).me.tabla, tablas[0]);
   assert.equal(app.rooms.get(code).players.find(p => p.name === 'Ana').keep, undefined || false);
 });
+
+test('leaving and coming back during a game keeps the same tabla, and it cannot be changed', async t => {
+  const { join, stop } = await boot({ unit: 1000 }); t.after(stop);
+  const a = await join('Ana'), b = await join('Beto'), { code } = await a.ask('create', { speed: 3, rule: 0 });
+  const first = await b.ask('join', { code }); assert.equal(first.fresh, true);
+  assert.equal((await b.ask('join', { code })).fresh, false);
+  await a.ask('start'); await a.ask('next');
+  await b.ask('leave');
+  const again = await b.ask('join', { code }); assert.equal(again.me.tabla, first.me.tabla); assert.equal(again.fresh, false);
+  const { tablas } = await b.ask('tablas');
+  assert.ok((await b.ask('swap', { tabla: tablas[0] })).error); assert.ok((await b.ask('swap')).error);
+  const c = await join('Chuy'), late = await c.ask('join', { code });
+  assert.equal(late.fresh, false); assert.ok((await c.ask('swap', { tabla: tablas[0] })).error);
+});

@@ -241,13 +241,13 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     on('join', d => {
       const r = rooms.get(String(d.code || '').toUpperCase());
       if (!r) say('No encontramos esa sala. Revisa el código.', "We can't find that room. Check the code.");
-      const id = s.data.player.id;
+      const id = s.data.player.id; let fresh = false;
       if (!r.players.some(p => p.id === id) && r.host !== id && r.status !== 'ended') {
         if (r.players.length >= 60) say('La sala está llena.', "The room is full.");
-        r.players.push(seat(s.data.player, r));
+        r.players.push(seat(s.data.player, r)); fresh = r.status === 'lobby';
       }
       enter(r); push(r);
-      return { code: r.code, me: mine(r, id) };
+      return { code: r.code, me: mine(r, id), fresh };
     });
     on('watch', d => {
       const r = rooms.get(String(d.code || '').toUpperCase());
