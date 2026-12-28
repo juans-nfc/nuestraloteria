@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { io } from 'socket.io-client';
 import { createApp } from '../server.js';
-import { tablaFor } from '../public/game.js';
+import { tablaFor, missing } from '../public/game.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function boot(opt) {
@@ -114,5 +114,18 @@ test('markers are saved per player, and an older database is upgraded', async ()
   assert.ok((await a.ask('marker', { marker: 'corn' })).ok);
   for (const marker of ['<b>', 'constructor', 5, null]) assert.ok((await a.ask('marker', { marker })).error);
   assert.equal((await a.ask('resume', { token: a.login.token })).player.marker, 'corn');
+  await stop();
+});
+
+test('everyone sees how many each player marked and how many they need', async () => {
+  const on = (...c) => Array.from({ length: 16 }, (_, i) => c.includes(i));
+  assert.equal(missing(on(), 0), 4); assert.equal(missing(on(0, 5, 10), 0), 1); assert.equal(missing(on(0, 3, 12, 15), 1), 0); assert.equal(missing(on(0, 5), 3), 14);
+  const { join, stop } = await boot({ unit: 1000, lastMs: 60000 });
+  const a = await join('Ana'), b = await join('Beto');
+  const { code } = await a.ask('create', { speed: 3, rule: 3 }); await b.ask('join', { code }); await a.ask('start'); await a.ask('pause');
+  while (a.room.k < 54) await a.ask('next');
+  await b.ask('mark', { i: 0, on: true }); await b.ask('mark', { i: 1, on: true }); await b.ask('mark', { i: 1, on: false }); await wait(30);
+  const p = a.room.players.find(x => x.name === 'Beto');
+  assert.deepEqual([p.marks, p.need], [1, 15]);
   await stop();
 });

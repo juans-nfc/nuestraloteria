@@ -47,6 +47,10 @@ const link = p => location.origin + p + room.code;
 const invite = () => t('¡Vente a jugar lotería! Entra aquí: ', 'Come play lotería with us! Join here: ') + link('/j/');
 const boardHtml = rows => rows.length ? `<table><thead><tr><th></th><th>${t('Jugador', 'Player')}</th><th>${t('Ganadas', 'Won')}</th><th>${t('Puntos', 'Points')}</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${r.id === me?.id ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}</td><td>${r.wins} ${t('de', 'of')} ${r.games}</td><td class="p">${r.points}</td></tr>`).join('')}</tbody></table>` : t("<p>Todavía no hay partidas. ¡Estrenen la tabla!</p>", "<p>No games yet. Be the first!</p>");
 
+// Everyone's progress, closest to winning first
+const raceHtml = max => [...room.players].sort((a, b) => a.need - b.need || b.marks - a.marks || a.name.localeCompare(b.name)).slice(0, max)
+  .map(p => `<li class="${p.need < 2 ? 'hot' : ''}${p.on ? '' : ' off'}"><b>${esc(p.name)}${p.id === me?.id ? t(' (tú)', ' (you)') : ''}</b><span>${p.marks} ${p.marks === 1 ? t('marcada', 'marked') : t('marcadas', 'marked')}, ${p.need ? (p.need === 1 ? t('falta 1', '1 to go') : t('faltan ', '') + p.need + t('', ' to go')) : t('¡completa!', 'complete!')}</span><i><u style="width:${p.marks / 16 * 100}%"></u></i></li>`).join('');
+
 // ---------- login ----------
 const showLogin = () => {
   mode = 'login'; room = seat = null;
@@ -84,14 +88,15 @@ const loadHist = () => run(async () => {
 const enterRoom = r => { seat = r.me; wanted = ''; spoken = drawn = -1; shownK = -1; shownEnd = null; history.replaceState(null, '', '/j/' + r.code); wake(); if (room) paintRoom(); };
 const roomShell = () => {
   mode = 'room';
-  app.innerHTML = `<main><div class="top"><span class="d">${esc(room.code)}</span><button class="q" data-a="invite">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
+  app.innerHTML = `<main class="room"><aside class="panel" id="side"><h2>${t('Jugadores', 'Players')}</h2><ul class="race" id="race"></ul></aside><div><div class="top"><span class="d">${esc(room.code)}</span><button class="q" data-a="invite">${t('Invitar', 'Invite')}</button><button class="q" data-a="voice" id="voz"></button><button class="q" data-a="leave">${t('Salir', 'Leave')}</button></div>
   <div id="lobby"></div>
   <div id="now" class="panel"><div id="cur"></div><div><div class="prog"><i></i></div><h2 id="nm" aria-live="polite"></h2><p id="rid"></p><div id="past"></div></div></div>
+  <ul class="race strip" id="strip" aria-label="${t('Jugadores', 'Players')}"></ul>
   <div class="info"><span id="tn"></span><button class="q" data-a="markers" id="mk"></button><span id="rl"></span></div><div id="tabla"></div><button class="lot" data-a="claim" id="lot">¡Lotería!</button>
   <div class="panel" id="ctl"></div>
   <div class="panel"><h2>${t('Mensajes', 'Messages')}</h2><div class="chat" id="chat"></div><form class="say" data-f="chat"><input id="msg" maxlength="200" placeholder="${t('Escribe a la sala', 'Message the room')}" aria-label="${t('Mensaje', 'Message')}" autocomplete="off"><button>${t('Enviar', 'Send')}</button></form>
   <div class="quick">${t(['¡Ya casi!', '¡Me falta una!', '¡Apúrenle!', '¡Otra, otra!'], ['Almost there!', 'One more!', 'Hurry up!', 'Another round!']).map(x => `<button class="q" data-a="quick">${x}</button>`).join('')}</div></div>
-  <div class="panel"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div><div id="host2"></div><div class="mt">${langBtn()}</div></div></main>`;
+  <div class="panel"><div id="inroom"><h2>${t('En la sala', 'In the room')}</h2><div class="who" id="who"></div></div><div id="host2"></div><div class="mt">${langBtn()}</div></div></div></main>`;
   lastChat = room.chat.at(-1)?.n || 0;
 };
 const set = (el, html) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };
@@ -137,6 +142,9 @@ const paintRoom = () => {
     : st === 'ended' ? `<h2>${t("Partida terminada", "Game over")}</h2><div class="row"><button class="q" data-a="result">${t("Ver resultado", "See results")}</button>${host ? `<button data-a="again">${t('Otra ronda', 'Another round')}</button>` : ''}</div>` : '');
   set($('#who'), room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}${p.id === room.host ? t(" (organiza)", " (host)") : ''}</span>`).join('') || t("Nadie con tabla todavía.", "Nobody has a tabla yet."));
   set($('#host2'), !host && hostOn === false ? `<button class="q mt" data-a="takeover">${t('Organizar yo', 'Take over as host')}</button>` : '');
+  const race = live && room.players.length ? raceHtml(60) : '';
+  $('main').classList.toggle('racing', !!race); $('#inroom').hidden = !!race;
+  set($('#race'), race); set($('#strip'), race);
   // messages
   const box = $('#chat'), html = room.chat.map(m => `<p><b>${esc(m.name)}</b> ${esc(m.text)}</p>`).join('') || t("<p class=\"sm\">Aún no hay mensajes.</p>", "<p class=\"sm\">No messages yet.</p>");
   if (box._h !== html) { set(box, html); box.scrollTop = box.scrollHeight; }
@@ -176,7 +184,8 @@ const paintTv = () => {
     shownK = -1; spoken = 0;
     set($('#stage'), `<div class="big">${qr ? `<img src="${qr}" alt="QR">` : ''}</div><div><p>${t('Escanea para jugar, o entra a', 'Scan to play, or go to')} ${esc(location.host)} ${t('con el código', 'and enter')}</p><div class="d">${esc(room.code)}</div><p class="sm"></p><div class="who">${room.players.map(p => `<span class="${p.on ? '' : 'off'}">${esc(p.name)}</span>`).join('')}</div></div>`);
   } else {
-    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div></div>`);
+    set($('#stage'), `<div class="big">${svg(x)}</div><div><div class="prog"><i></i></div><p id="tvr"></p><div class="past">${room.called.slice(Math.max(0, k - 6), k - 1).reverse().map(svg).join('')}</div><ul class="race" id="tvp"></ul></div>`);
+    set($('#tvp'), raceHtml(8));
     $('#tvr').textContent = st === 'claim' ? names(room.claims) + t(' cantó ¡Lotería!', ' called ¡Lotería!') : st === 'paused' ? t("En pausa", "Paused") : card(x).line;
     if (k !== shownK) { shownK = k; callCard(k, x); }
   }

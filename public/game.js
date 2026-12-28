@@ -38,6 +38,9 @@ const PATTERNS = [LINES, SQUARES, [...LINES, ...SQUARES], [all]];
 // Returns the winning cells, or null.
 export const winningCells = (on, rule) => PATTERNS[rule].find(p => p.every(i => on[i])) || null;
 
+// How many marks a tabla still needs to win.
+export const missing = (on, rule) => Math.min(...PATTERNS[rule].map(p => p.filter(i => !on[i]).length));
+
 // How many called cards it took for a tabla to win, or 0 if it has not won yet.
 export const wonAt = (tabla, called, rule) => {
   const t = tablaFor(tabla), seen = new Set();

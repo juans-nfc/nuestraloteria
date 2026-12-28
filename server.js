@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import QRCode from 'qrcode';
 import { openDb } from './db.js';
 import { MARKERS } from './public/markers.js';
-import { DECK, SPEEDS, RULES, WIN_POINTS, PLAY_POINTS, FALSE_CLAIM, MAX_FALSE, shuffle, tablaFor, winningCells, wonAt } from './public/game.js';
+import { DECK, SPEEDS, RULES, WIN_POINTS, PLAY_POINTS, FALSE_CLAIM, MAX_FALSE, shuffle, tablaFor, winningCells, wonAt, missing } from './public/game.js';
 
 const PUB = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.pdf': 'application/pdf' };
@@ -44,7 +44,7 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
     code: r.code, status: r.status, speed: r.speed, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
     left: r.nextAt ? Math.max(0, r.nextAt - Date.now()) : 0, tvs: tvs(r), chat: r.chat, end: r.end,
     claims: r.claims.map(c => ({ id: c.id, name: c.name })),
-    players: r.players.map(p => ({ id: p.id, name: p.name, tabla: p.tabla, on: online(r, p.id) }))
+    players: r.players.map(p => ({ id: p.id, name: p.name, tabla: p.tabla, on: online(r, p.id), marks: p.marks.filter(Boolean).length, need: missing(p.marks, r.rule) }))
   });
   const push = r => {
     r.updated = Date.now();
@@ -264,7 +264,7 @@ export function createApp({ dbFile = ':memory:', accessCode = '', tieMs = 4000, 
       const p = r?.players.find(x => x.id === s.data.player.id);
       if (!p || !int(d.i, 16) || !['playing', 'paused', 'claim'].includes(r.status)) say('Ahora no se puede marcar.', "You can't mark cards right now.");
       if (!p.marks[d.i] && !r.deck.slice(0, r.k).includes(tablaFor(p.tabla)[d.i])) say('Esa carta todavía no sale.', "That card hasn't come up yet.");
-      p.marks[d.i] = !!d.on;
+      p.marks[d.i] = !!d.on; push(r);
     });
     on('claim', (d, r) => {
       const p = r?.players.find(x => x.id === s.data.player.id);
