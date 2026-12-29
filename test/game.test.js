@@ -68,17 +68,17 @@ test('the first call is the only winner; solo games give no points; host can awa
   await stop();
 });
 
-test('sign-in: PIN, access key, language and restart', async () => {
+test('sign-in: PIN, language and restart', async () => {
   const file = `/tmp/lot-${process.pid}.db`;
-  let x = await boot({ dbFile: file, accessCode: 'familia' });
+  let x = await boot({ dbFile: file });
   let s = await x.join();
-  assert.ok((await s.ask('login', { name: 'Ana', pin: '1234' })).error);
-  const ok = await s.ask('login', { name: 'Ana', pin: '1234', access: 'familia' });
+  assert.ok((await s.ask('login', { name: 'Ana', pin: '12' })).error);
+  const ok = await s.ask('login', { name: 'Ana', pin: '1234' });
   assert.ok(ok.token); await s.ask('lang', { lang: 'en' });
   assert.match((await s.ask('login', { name: 'ANA', pin: '9999' })).error, /PIN/);
   const { code } = await s.ask('create', { speed: 3, rule: 0 }); await s.ask('start');
   await x.stop();
-  x = await boot({ dbFile: file, accessCode: 'familia' }); s = await x.join();
+  x = await boot({ dbFile: file }); s = await x.join();
   assert.equal((await s.ask('resume', { token: ok.token })).player.lang, 'en');
   assert.ok((await s.ask('join', { code })).me);
   assert.equal(s.room.status, 'paused'); assert.equal(s.room.k, 1);

@@ -16,7 +16,7 @@ const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
 const AWAY = 3 * 60e3; // a phone that just locked its screen keeps its seat when the game starts
 
-export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), accessCode = '', unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 1500 } = {}) {
+export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 1500 } = {}) {
   const db = openDb(dbFile), rooms = new Map(), timers = new Map(), tries = new Map();
 
   // ---------- web ----------
@@ -202,9 +202,6 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       if (name.length < 2) say('Escribe tu nombre, de 2 a 20 letras.', "Enter your name, 2 to 20 letters.");
       if (!/^\d{4}$/.test(pin)) say('El PIN son 4 números.', "The PIN is 4 numbers.");
       if (limited('ip:' + ip, 40) || limited('n:' + name.toLowerCase(), 12)) say('Demasiados intentos. Espera 10 minutos.', "Too many tries. Wait 10 minutes.");
-      const old = db.find(name);
-      if (!old && accessCode && !rooms.has(String(d.room || '').toUpperCase()) && text(d.access, 40) !== accessCode)
-        say('Para crear un jugador nuevo necesitas una invitación o la clave del grupo.', "New players need an invitation or the group key.");
       const x = db.login(name, pin);
       if (!x) say('Ese nombre ya existe y el PIN no coincide.', "That name is taken and the PIN doesn't match.");
       s.data.player = x.player;
@@ -368,7 +365,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 5070;
-  const app = createApp({ dbFile: process.env.DB_FILE || './data/loteria.db', accessCode: (process.env.ACCESS_CODE || '').trim() });
+  const app = createApp({ dbFile: process.env.DB_FILE || './data/loteria.db' });
   app.server.listen(port, () => console.log(`Nuestra lotería en el puerto ${port}`));
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => app.close().then(() => process.exit(0)));
 }

@@ -159,8 +159,7 @@ const showLogin = () => {
   <form class="panel" data-f="login"><h2>${wanted ? t('Te invitaron a la sala ', 'You are invited to room ') + esc(wanted) : t('Entra a jugar', 'Sign in to play')}</h2>
   <div class="row"><label>${t("Tu nombre", "Your name")}<input id="name" maxlength="20" autocomplete="nickname" required></label>
   <label>${t("PIN de 4 números", "4-number PIN")}<input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required></label></div>
-  <p class="sm">${t("¿Primera vez? Inventa tu propio PIN, no es la clave del grupo. Con él guardas tus puntos y entras desde otro celular.", "First time? Make up a PIN of your own, not the group key. It keeps your points and lets you sign in on another phone.")}</p>
-  ${wanted ? '' : `<label class="mt">${t('Clave del grupo (solo la primera vez)', 'Group key (first time only)')}<input id="access" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false"></label>`}
+  <p class="sm">${t("¿Primera vez? Inventa tu propio PIN. Con él guardas tus puntos y entras desde otro celular.", "First time? Make up a PIN of your own. It keeps your points and lets you sign in on another phone.")}</p>
   <button class="wide mt">${t('Entrar', 'Sign in')}</button></form></main>`;
 };
 
@@ -363,7 +362,7 @@ const A = {
   claim: async () => { const r = await ask('claim'); if (!r.won) toast(`${t('Todavía no la tienes.', 'Not yet.')} ${RH()[room.rule]} ${t('Pierdes 1 punto.', 'You lose 1 point.')}`); },
 };
 const F = {
-  login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
+  login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
   join: async () => enterRoom(await ask('join', { code: $('#code').value })),
   create: async () => { const o = { rule: rule(), speed: +$('#speed').value, verse: $('#verse').value === '1' }; store.set('verse', o.verse ? '1' : '0'); Object.assign(o, { lang, who: who() }); store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(['hi'], t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }

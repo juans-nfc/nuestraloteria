@@ -6,7 +6,7 @@ Live lotería for friends: phones as tablas, a TV as the caller, winners, game h
 
 ```bash
 git clone https://github.com/juans-nfc/nuestraloteria && cd nuestraloteria
-cp .env.example .env      # set ACCESS_CODE, and HOST_PORT if 5070 is taken
+cp .env.example .env      # only needed to change HOST_PORT, if 5070 is taken
 docker compose up -d --build
 curl http://127.0.0.1:5070/health   # ok
 ```
