@@ -395,7 +395,7 @@ socket.on('room', r => {
   if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom();
   if (r.status === 'countdown' && was !== 'countdown') scrollTo(0, 0);
 });
-socket.on('shuffled', () => { mixing = Date.now() + 1500; hush(); if (loud()) cue('shuffle'); overlay(); });
+socket.on('shuffled', () => { mixing = Date.now() + 2000; hush(); if (loud()) cue('shuffle'); overlay(); });
 socket.on('me', m => {
   const waiting = !seat; seat = m; drawn = -1; if (mode !== 'room') return;
   paintRoom(); if (waiting && m && room?.status === 'lobby') run(() => A.pick());

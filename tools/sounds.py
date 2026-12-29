@@ -47,12 +47,21 @@ x = t(.35); mix = np.sin(2 * np.pi * (150 * x + 9 * (1 - np.exp(-30 * x)))) * np
 mix += .5 * np.sin(2 * np.pi * 880 * x) * np.exp(-22 * x) + .25 * highpass(rng.normal(size=len(x)), 1500) * np.exp(-60 * x)
 save(mix, "public/sounds/tick.mp3")
 
-# Shuffle: two riffles of cards and a tap on the table
-mix = np.zeros(int(SR * 1.4))
-for start in (0, .55):
-    for k in range(26):
-        x = t(.03); put(mix, start + .43 * (k / 26) ** .85, (.5 + .5 * rng.random()) * highpass(rng.normal(size=len(x)), 1200 + 60 * k) * np.exp(-190 * x))
-x = t(.12); put(mix, 1.12, 3 * lowpass(rng.normal(size=len(x)), 900) * np.exp(-45 * x))
+# Shuffle: split the deck, riffle, bridge, riffle, bridge, then square the deck on the table
+sr = np.random.default_rng(11); mix = np.zeros(int(SR * 1.95))
+def band_noise(d, lo, hi): return highpass(lowpass(sr.normal(size=int(SR * d)), hi), lo)
+def snap(at, g, bright):                             # one card: a click, a papery body and a little thump of the deck
+    x = t(.026); y = band_noise(.026, 900, 2600 + 3800 * bright)
+    put(mix, at, g * (y / np.abs(y).max() * np.exp(-150 * x) + .35 * np.sin(2 * np.pi * (330 + 160 * bright) * x) * np.exp(-120 * x)))
+def riffle(at, d, n=30):                             # cards fall slowly, then faster and faster
+    for k in range(n): snap(at + d * (1 - (1 - k / n) ** 1.7) + sr.normal() * .0025, .55 + .45 * k / n + .15 * sr.random(), k / n)
+def bridge(at, d=.2):                                # the soft purr when the arch falls flat
+    x = t(d); y = band_noise(d, 500, 3200); y /= np.abs(y).max()
+    put(mix, at, .75 * y * (.45 + .55 * np.sin(2 * np.pi * (70 * x + 90 * x ** 2)) ** 2) * np.sin(np.pi * x / d) ** .6)
+def tap(at, g):
+    x = t(.13); y = band_noise(.13, 60, 900); put(mix, at, g * (y / np.abs(y).max() + .8 * np.sin(2 * np.pi * 145 * x)) * np.exp(-42 * x))
+tap(.0, .5); riffle(.06, .52); bridge(.62); riffle(.86, .46); bridge(1.35); tap(1.62, 1.0); tap(1.78, .8)
+mix = np.tanh(1.9 * mix / np.abs(mix).max()); mix = mix + .1 * (room(mix, .25, .3) - mix)
 save(mix, "public/sounds/shuffle.mp3")
 
 # Party: fanfare, a softer stretch while the winner is announced, then the big finish

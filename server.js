@@ -16,7 +16,7 @@ const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
 const ROOM_LIFE = 12 * 3600e3;
 const AWAY = 3 * 60e3; // a phone that just locked its screen keeps its seat when the game starts
 
-export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 1500 } = {}) {
+export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile), 'voice'), unit = 1000, lastMs = 60000, countMs = 3000, mixMs = 2000 } = {}) {
   const db = openDb(dbFile), rooms = new Map(), timers = new Map(), tries = new Map();
 
   // ---------- web ----------
