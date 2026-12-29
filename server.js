@@ -56,7 +56,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
   const online = (r, id) => [...(io.sockets.adapter.rooms.get(r.code) || [])].some(s => io.sockets.sockets.get(s)?.data.player?.id === id);
   const tvs = r => [...(io.sockets.adapter.rooms.get(r.code) || [])].filter(s => io.sockets.sockets.get(s)?.data.tv).length;
   const view = r => ({
-    code: r.code, status: r.status, speed: r.speed, verse: !!r.verse, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
+    code: r.code, lang: r.lang, who: r.who, status: r.status, speed: r.speed, verse: !!r.verse, rule: r.rule, host: r.host, k: r.k, called: r.deck.slice(0, r.k),
     left: r.nextAt ? Math.max(0, r.nextAt - Date.now()) : 0, tvs: tvs(r), end: r.end,
     players: r.players.map(p => ({ id: p.id, name: p.name, tabla: p.tabla, on: online(r, p.id), marks: p.marks.filter(Boolean).length, need: missing(p.marks, r.rule) }))
   });
@@ -140,7 +140,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
   // Rooms survive a restart; a running game comes back paused.
   for (const row of db.rooms()) {
     if (Date.now() - row.updated > ROOM_LIFE) { db.dropRoom(row.code); continue; }
-    const r = JSON.parse(row.json); r.nextAt = 0;
+    const r = JSON.parse(row.json); r.nextAt = 0; r.lang ||= 'es'; r.who ||= 'm';
     if (['playing', 'claim', 'countdown'].includes(r.status)) r.status = 'paused';
     rooms.set(r.code, r);
   }
@@ -163,7 +163,8 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
     const ip = String(s.handshake.headers['x-forwarded-for'] || '').split(',').pop().trim() || s.handshake.address;
     const room = () => rooms.get(s.data.code);
     s.data.lang = s.handshake.auth?.lang === 'en' ? 'en' : 'es';
-    const say = (es, en) => { const e = new Error(s.data.lang === 'en' ? en : es); e.user = true; throw e; };
+    const tongue = () => room()?.lang || s.data.lang; // inside a room everyone uses the organizer's language
+    const say = (es, en) => { const e = new Error(tongue() === 'en' ? en : es); e.user = true; throw e; };
     // Every event answers {ok, ...} or {error}.
     const on = (ev, f, { auth = true, host = false, tv = false } = {}) => s.on(ev, (d, cb) => {
       if (typeof d === 'function') [d, cb] = [{}, d];
@@ -178,7 +179,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
         done({ ok: true, ...(f(d && typeof d === 'object' ? d : {}, r) || {}) });
       } catch (e) {
         if (!e.user) console.error(ev, e);
-        done({ error: e.user ? e.message : s.data.lang === 'en' ? 'Something went wrong. Try again.' : 'Algo falló. Inténtalo otra vez.' });
+        done({ error: e.user ? e.message : tongue() === 'en' ? 'Something went wrong. Try again.' : 'Algo falló. Inténtalo otra vez.' });
       }
     });
     const leave = drop => {
@@ -229,7 +230,7 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       if (!int(d.speed, SPEEDS.length) || !int(d.rule, RULES.length)) say('Revisa las opciones.', "Check the options.");
       if (limited('room:' + s.data.player.id, 20)) say('Ya creaste muchas salas. Espera unos minutos.', "You've created a lot of rooms. Wait a few minutes.");
       let code; do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, verse: d.verse === true, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], end: null, updated: Date.now() };
+      const r = { code, host: s.data.player.id, hostPlays: d.play !== false, lang: (d.lang ?? s.data.lang) === 'en' ? 'en' : 'es', who: d.who === 'f' ? 'f' : 'm', verse: d.verse === true, speed: d.speed, rule: d.rule, status: 'lobby', deck: shuffle(randomInt(2 ** 31)), k: 0, nextAt: 0, players: d.play === false ? [] : [seat(s.data.player)], end: null, updated: Date.now() };
       rooms.set(code, r); enter(r); push(r);
       return { code, me: mine(r, s.data.player.id) };
     });
@@ -267,6 +268,12 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       r.players = d.play ? (r.players.some(p => p.id === id) ? r.players : [...r.players, seat(s.data.player, r)]) : r.players.filter(p => p.id !== id);
       push(r); return { me: mine(r, id) };
     }, H);
+    // Language and caller are the same on every screen; whoever organizes, or the TV, picks them
+    on('sound', (d, r) => {
+      if (['es', 'en'].includes(d.lang)) r.lang = d.lang;
+      if (['m', 'f'].includes(d.who)) r.who = d.who;
+      push(r);
+    }, HT);
     on('start', (d, r) => { if (r.status !== 'lobby') say('La partida ya empezó.', "The game already started."); r.players = r.players.filter(p => online(r, p.id) || Date.now() - (p.seen || 0) < AWAY); r.deck = deal(r); mix(r); }, HT);
     // Before a game it just mixes the cards. During one it starts over: same tablas, no marks, new order.
     on('shuffle', (d, r) => {

@@ -1,6 +1,6 @@
 # Nuestra lotería
 
-Live lotería for friends: phones as tablas, a TV as the caller, winners, game history and points. Spanish or English per player.
+Live lotería for friends: phones as tablas, a TV as the caller, winners, game history and points. Spanish or English: each player picks for the home screen, and in a game everyone gets the organizer's language and caller.
 
 ## Install
 

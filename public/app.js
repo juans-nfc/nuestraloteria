@@ -6,7 +6,10 @@ import { DECK, SPEEDS, RULES, RULE_HELP, WIN_POINTS, tablaFor, pad } from '/game
 const $ = q => document.querySelector(q), app = $('#app'), dlg = $('#dlg');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = { get: k => { try { return localStorage.getItem('lot.' + k); } catch { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem('lot.' + k) : localStorage.setItem('lot.' + k, v); } catch {} } };
-let lang = store.get('lang') || (/^es/i.test(navigator.language) ? 'es' : 'en');
+// My own language, for the home screen. In a room the organizer's language takes over.
+const myLang = () => store.get('lang') || (/^es/i.test(navigator.language) ? 'es' : 'en');
+let lang = myLang();
+const speakIn = l => { lang = l; document.documentElement.lang = l; };
 const t = (es, en) => lang === 'en' ? en : es;
 const card = i => lang === 'en' ? { name: EN[i][0], line: EN[i][1] } : { name: ES[i][0], line: ES[i][2] };
 const svg = i => draw(i, lang === 'en');
@@ -28,15 +31,16 @@ let tt; const toast = m => { $('#toast').textContent = m; $('#toast').classList.
 const run = f => Promise.resolve().then(f).catch(e => toast(e.message));
 
 let me = null, room = null, seat = null, mode = '', target = 0, period = 0, spoken = -1, shownEnd = null, drawn = -1, shownK = -1;
-let voice = store.get('voz');           // 0 off, m or f. null = automatic: phones stay quiet while a TV is calling
-if (voice === '1') voice = 'm';
+let voice = store.get('voz');           // 0 off, 1 on. null = automatic: phones stay quiet while a TV is calling
+if (voice === 'm' || voice === 'f') { store.set('who', voice); voice = '1'; }
 const parts = location.pathname.split('/').filter(Boolean), isTv = parts[0] === 'tv';
 let wanted = (parts[1] || '').toUpperCase();
 
 // ---------- voice ----------
 // Recorded lines when the server has them, the device's own voice when it does not.
 const speaks = () => isTv ? voice !== '0' : voice ? voice !== '0' : !room?.tvs;
-const who = () => voice === 'f' ? 'f' : 'm';
+const who = () => room?.who || (store.get('who') === 'f' ? 'f' : 'm');
+let swapped = false;                    // the voice button goes: off, on, the other caller, off
 const NAMES = { esm: 'Jorge', esf: 'Dalia', enm: 'Guy', enf: 'Jenny' };
 let clips = {}; const loadClips = () => fetch('/voice/index.json').then(r => r.json()).then(r => { clips = r; paintVoice(); }).catch(() => {});
 const paintVoice = () => {
@@ -162,6 +166,7 @@ const showLogin = () => {
 
 // ---------- home ----------
 const showHome = async () => {
+  speakIn(myLang());
   mode = 'home'; room = seat = null; history.replaceState(null, '', '/');
   app.innerHTML = `<main><div class="top"><span class="d">${t('Hola', 'Hi')}, ${esc(me.name)} <span id="rec"></span></span>${langBtn()}<button class="q" data-a="logout">${t('Salir', 'Sign out')}</button></div>
   <form class="panel" data-f="join"><h2>${t("Entrar a un juego", "Join a game")}</h2><div class="row"><input id="code" class="code" maxlength="4" placeholder="${t('Código', 'Code')}" aria-label="${t('Código de la sala', 'Room code')}" autocomplete="off"><button>${t('Entrar', 'Join')}</button></div></form>
@@ -223,7 +228,7 @@ const paintRoom = () => {
   set($('#mk'), markerSvg(me.marker)); $('#mk').title = t('Ficha', 'Marker'); $('#mk').setAttribute('aria-label', t('Cambiar ficha', 'Change marker'));
   $('.play').classList.toggle('one', !!seat || st !== 'lobby');
   const wait = !seat && st !== 'lobby'; $('#wait').hidden = !wait;
-  if (wait) set($('#wait'), `<h2>${live ? t('Ya empezó la partida', 'The game already started') : t('Ya casi te toca', 'You are up next')}</h2><p>${t('Quédate aquí. En la próxima ronda escoges tu tabla.', 'Stay here. You will choose your tabla for the next round.')}</p>`); $('#inv').hidden = st === 'lobby';
+  if (wait) set($('#wait'), `<h2>${live ? t('Ya empezó la partida', 'The game already started') : t('Ya casi te toca', 'You are up next')}</h2><p>${t('Quédate aquí. En la próxima ronda escoges tu tabla.', 'Stay here. You will choose your tabla for the next round.')}</p>`); $('#inv').hidden = st === 'lobby'; app.querySelector('.top [data-a=lang]').hidden = !host;
   // The big button is always the next thing to do
   const over = st === 'ended', [act, label] = st === 'lobby' ? ['start', t('Empezar', 'Start')] : over ? (host ? ['again', t('Otra ronda', 'Another round')] : ['result', t('Ver resultado', 'See results')]) : ['claim', '¡Lotería!'];
   $('#lot').dataset.a = act; $('#lot').textContent = label; $('#lot').hidden = st === 'lobby' ? !host : !over && !seat;
@@ -304,9 +309,11 @@ const twice = (b, q = t('¿Seguro?', 'Sure?')) => { if (b.dataset.sure) return t
 const sure = (b, short, long) => { if (twice(b, b.classList.contains('ic') ? '<b>?</b>' : short)) return true; if (b.classList.contains('ic')) toast(long); return false; };
 const A = {
   lang: async () => {
+    if (mode === 'room' || mode === 'tv') {   // changes it for everyone; the new language comes back with the room
+      const l = lang === 'en' ? 'es' : 'en'; await ask('sound', { lang: l }); store.set('lang', l); if (!isTv) await ask('lang', { lang: l }); return;
+    }
     useLang(lang === 'en' ? 'es' : 'en');
     if (mode === 'login') showLogin(); else if (mode === 'home') showHome(); else if (mode === 'tvstart') showTvStart();
-    else { const s = spoken; mode = ''; shownK = drawn = -1; if (isTv) { shownEnd = null; paintTv(); } else paintRoom(); spoken = s; }
     await ask('lang', { lang });
   },
   logout: async () => { await ask('logout', { token: store.get('token') }); store.set('token', null); me = null; showLogin(); },
@@ -327,9 +334,11 @@ const A = {
   copy: async () => { try { await navigator.clipboard.writeText(link('/j/')); toast(t("Enlace copiado", "Link copied")); } catch { toast(link('/j/')); } },
   close: () => dlg.close(), result: () => showEnd(), skip: () => { if (endParty() && room?.status === 'ended') showEnd(); },
   fx: b => { sounds = !sounds; store.set('fx', sounds ? '1' : '0'); b.innerHTML = fxInner(); b.setAttribute('aria-label', fxText()); if (!sounds) winFx.pause(); ding(); },
-  voice: () => {
-    const pair = clips[lang + 'm'] && clips[lang + 'f'], now = speaks() ? who() : '0';
-    voice = pair ? { 0: 'm', m: 'f', f: '0' }[now] : now === '0' ? 'm' : '0';
+  voice: async () => {
+    const mayPick = (isTv || room?.host === me?.id) && clips[lang + 'm'] && clips[lang + 'f'];
+    if (!speaks()) { voice = '1'; swapped = false; }
+    else if (mayPick && !swapped) { swapped = true; const w = who() === 'm' ? 'f' : 'm'; await ask('sound', { who: w }); room.who = w; store.set('who', w); voice = '1'; }
+    else { voice = '0'; swapped = false; }
     store.set('voz', voice); if (voice === '0') hush(); else say(['on'], t('Voz activada', 'Voice on')); paintVoice();
   },
   leave: async b => { if (room.status !== 'lobby' && room.status !== 'ended' && !twice(b, both(t('¿Seguro?', 'Sure?'), '?'))) return toast(t('Toca otra vez para salir.', 'Tap again to leave.')); await ask('leave'); hush(); winFx.pause(); endParty(); room = null; lock?.release?.(); showHome(); },
@@ -356,7 +365,7 @@ const A = {
 const F = {
   login: async () => { const r = await ask('login', { name: $('#name').value, pin: $('#pin').value, access: $('#access')?.value, room: wanted }); store.set('token', r.token); me = r.player; if (me.lang && me.lang !== lang) useLang(me.lang); await ask('lang', { lang }); await arrive(); },
   join: async () => enterRoom(await ask('join', { code: $('#code').value })),
-  create: async () => { const o = { rule: rule(), speed: +$('#speed').value, verse: $('#verse').value === '1' }; store.set('verse', o.verse ? '1' : '0'); store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
+  create: async () => { const o = { rule: rule(), speed: +$('#speed').value, verse: $('#verse').value === '1' }; store.set('verse', o.verse ? '1' : '0'); Object.assign(o, { lang, who: who() }); store.set('rule', o.rule); store.set('speed', o.speed); enterRoom(await ask('create', o)); },
   tv: async () => { const code = $('#code').value; document.documentElement.requestFullscreen?.().catch(() => {}); say(['hi'], t("¡Bienvenidos a la lotería!", "Welcome to lotería!")); const r = await ask('watch', { code }); wanted = r.code; history.replaceState(null, '', '/tv/' + r.code); wake(); if (room) paintTv(); }
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) run(() => A[b.dataset.a](b)); });
@@ -381,6 +390,7 @@ loadClips();
 const arrive = async () => { if (wanted) { try { return enterRoom(await ask('join', { code: wanted })); } catch (e) { wanted = ''; toast(e.message); } } showHome(); };
 socket.on('room', r => {
   const was = room?.code === r.code ? room.status : ''; room = r; target = Date.now() + r.left;
+  if (r.lang && r.lang !== lang) { speakIn(r.lang); if (mode === 'room' || mode === 'tv') { if (dlg.querySelector('.pickt')) dlg.close(); if (mode === 'tv') { wanted = r.code; shownEnd = null; } mode = ''; shownK = drawn = -1; } }
   if (r.status !== 'ended' && was === 'ended') winFx.pause();
   if (r.status === 'ended' && r.end?.winners.length && (was === 'playing' || was === 'paused')) cheer();
   if (isTv) { if (mode === 'tv' || wanted) paintTv(); } else if (me && seat !== undefined && (mode === 'room' || r.code)) paintRoom();

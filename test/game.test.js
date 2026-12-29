@@ -25,7 +25,7 @@ test('full game: calling, marking, false claim, winner, points', async () => {
   const { code, me } = await a.ask('create', { speed: 0, rule: 3 }); a.seat = me;
   b.seat = (await b.ask('join', { code })).me;
   assert.ok((await tv.ask('watch', { code })).ok);
-  assert.equal((await b.ask('start')).error, 'Only the host can do that.');
+  assert.equal((await b.ask('start')).error, 'Solo quien organiza puede hacer eso.');
   assert.ok((await a.ask('start')).ok);
   await wait(30);
   assert.ok(!('deck' in b.room) && b.room.called.length <= 2, 'the deck order is never sent');
@@ -183,7 +183,7 @@ test('players choose a tabla: no repeats, kept for the next round, random otherw
   const a = await join('Ana'), b = await join('Beto', 'en'), { code } = await a.ask('create', { speed: 3, rule: 0 }); await b.ask('join', { code });
   const { tablas } = await a.ask('tablas'); assert.equal(new Set(tablas).size, 6); assert.ok(tablas.every(x => x > 100 && x < 10000));
   assert.equal((await a.ask('swap', { tabla: tablas[0] })).me.tabla, tablas[0]);
-  assert.equal((await b.ask('swap', { tabla: tablas[0] })).error, 'Someone else already chose that tabla.');
+  assert.equal((await b.ask('swap', { tabla: tablas[0] })).error, 'Alguien más ya escogió esa tabla.');
   for (const tabla of [7, 10000, '500', -1, 1.5, null]) assert.ok((await b.ask('swap', { tabla })).error, String(tabla));
   const before = app.rooms.get(code).players.find(p => p.name === 'Beto').tabla;
   await a.ask('start'); assert.ok((await a.ask('swap', { tabla: tablas[1] })).error);
@@ -213,4 +213,15 @@ test('leaving and coming back during a game keeps the same tabla, and it cannot 
   b.close(); await wait(30);                    // a phone that just went to sleep keeps its seat
   await a.ask('start'); await wait(20); assert.equal(c.room.players.length, 3);
   const b2 = await join('Beto'); assert.ok((await b2.ask('join', { code })).me);
+});
+
+test("the organizer's language and caller apply to the whole room", async t => {
+  const { join, stop } = await boot({ unit: 1000 }); t.after(stop);
+  const a = await join('Ana', 'es'), b = await join('Beto', 'en'), tv = await join(), { code } = await a.ask('create', { speed: 3, rule: 0, who: 'f' });
+  await b.ask('join', { code }); await tv.ask('watch', { code }); await wait(20);
+  assert.deepEqual([b.room.lang, b.room.who], ['es', 'f']);
+  assert.match((await b.ask('start')).error, /Solo quien organiza/);
+  assert.ok((await b.ask('sound', { lang: 'en' })).error);
+  await a.ask('sound', { lang: 'en' }); await tv.ask('sound', { who: 'm' }); await a.ask('sound', { lang: 'xx', who: 3 }); await wait(20);
+  assert.deepEqual([b.room.lang, b.room.who], ['en', 'm']);
 });
