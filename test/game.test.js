@@ -64,7 +64,7 @@ test('the first call is the only winner; solo games give no points; host can awa
   await a.ask('again'); await a.ask('start'); await a.ask('award', { name: 'Tía Lupe' });
   assert.equal(a.room.end.winners[0].name, 'Tía Lupe');
   const c = await join('tia lupe');           // claiming the name keeps its points
-  assert.equal((await c.ask('board', {})).rows.find(r => r.id === c.login.player.id).points, 7);
+  assert.equal((await a.ask('board', {})).rows.find(r => r.id === c.login.player.id).points, 7);
   await stop();
 });
 
@@ -224,4 +224,17 @@ test("the organizer's language and caller apply to the whole room", async t => {
   assert.ok((await b.ask('sound', { lang: 'en' })).error);
   await a.ask('sound', { lang: 'en' }); await tv.ask('sound', { who: 'm' }); await a.ask('sound', { lang: 'xx', who: 3 }); await wait(20);
   assert.deepEqual([b.room.lang, b.room.who], ['en', 'm']);
+});
+
+test('the ranking and history only show people you play with', async t => {
+  const { join, stop } = await boot({ unit: 1000 }); t.after(stop);
+  const play = async (host, guest) => {
+    const { code } = await host.ask('create', { speed: 3, rule: 0 }); await guest.ask('join', { code }); await host.ask('start'); await host.ask('stop'); return code;
+  };
+  const a = await join('Ana'), b = await join('Beto'), x = await join('Extra'), y = await join('Yolo');
+  const code = await play(a, b); await play(x, y);
+  const tv = await join(); assert.ok((await tv.ask('board', { month: true })).error); await tv.ask('watch', { code });
+  assert.deepEqual((await tv.ask('board', { month: true })).rows.map(r => r.name).sort(), ['Ana', 'Beto']);
+  assert.equal((await a.ask('history')).games.length, 1); assert.equal((await x.ask('history')).games[0].hostName, 'Extra');
+  await b.ask('leave'); assert.ok((await b.ask('board', {})).error);
 });

@@ -47,7 +47,7 @@ It needs its own hostname. It does not run under a path such as `/loteria`.
 | Each other player, for the winner | 1 |
 | Calling ¡Lotería! without having it | -1, at most -3 per game |
 
-There is one winner: every tabla in a room is different, the deck is dealt so the first tabla to complete is the only one that completes with that card, and the first valid call wins. Nobody new can sit down once a game starts: they watch and join the next round. Printed tablas (1 to 20) are not part of that check. Games played alone are practice and are not saved. The monthly ranking shows on the TV after each game. The values are at the top of `public/game.js`.
+There is one winner: every tabla in a room is different, the deck is dealt so the first tabla to complete is the only one that completes with that card, and the first valid call wins. Nobody new can sit down once a game starts: they watch and join the next round. Printed tablas (1 to 20) are not part of that check. Games played alone are practice and are not saved. The TV shows this month's ranking after each game, only for the people in that room. The values are at the top of `public/game.js`.
 
 ## Caller's voice
 

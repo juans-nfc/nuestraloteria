@@ -342,9 +342,14 @@ export function createApp({ dbFile = ':memory:', voiceDir = join(dirname(dbFile)
       return { won: true };
     });
     // ---- records ----
-    on('board', d => { if (!s.data.player && !room()) say('Entra primero.', "Sign in first."); const n = new Date(); return { rows: db.board(d.month ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0) }; }, { auth: false });
+    // The ranking has only the people in this room; strangers who use the site never show up in it
+    on('board', (d, r) => {
+      if (!r) say('Entra primero a un juego.', 'Join a game first.');
+      const n = new Date(), ids = new Set([...r.players, ...(r.end?.results || [])].map(p => p.id));
+      return { rows: db.board(d.month ? new Date(n.getFullYear(), n.getMonth(), 1).getTime() : 0, [...ids]) };
+    }, { auth: false });
     on('stats', () => db.stats(s.data.player.id));
-    on('history', () => ({ games: db.history() }));
+    on('history', () => ({ games: db.history(s.data.player.id) }));
     on('void', d => {
       const g = int(d.id, Number.MAX_SAFE_INTEGER) && db.game(d.id);
       if (!g || g.host !== s.data.player.id) say('Solo quien organizó esa partida puede borrarla.', "Only the host of that game can delete it.");

@@ -40,9 +40,9 @@ export function openDb(file) {
     addResult: db.prepare('INSERT INTO results VALUES(?,?,?,?)'),
     board: db.prepare(`SELECT p.id, p.name, SUM(r.points) points, COUNT(*) games, SUM(r.won) wins
       FROM results r JOIN players p ON p.id = r.player JOIN games g ON g.id = r.game
-      WHERE g.ended >= ? GROUP BY p.id ORDER BY points DESC, wins DESC, games ASC, p.name LIMIT 100`),
+      WHERE g.ended >= ? AND r.player IN (SELECT value FROM json_each(?)) GROUP BY p.id ORDER BY points DESC, wins DESC, games ASC, p.name LIMIT 100`),
     stats: db.prepare('SELECT COUNT(*) games, COALESCE(SUM(won), 0) wins FROM results WHERE player = ?'),
-    games: db.prepare('SELECT g.*, p.name host_name FROM games g LEFT JOIN players p ON p.id = g.host ORDER BY g.id DESC LIMIT 40'),
+    games: db.prepare('SELECT g.*, p.name host_name FROM games g LEFT JOIN players p ON p.id = g.host WHERE g.host = ?1 OR g.id IN (SELECT game FROM results WHERE player = ?1) ORDER BY g.id DESC LIMIT 40'),
     results: db.prepare('SELECT r.*, p.name FROM results r JOIN players p ON p.id = r.player WHERE r.game = ? ORDER BY r.won DESC, r.points DESC, p.name'),
     game: db.prepare('SELECT * FROM games WHERE id = ?'),
     dropGame: db.prepare('DELETE FROM games WHERE id = ?'),
@@ -81,9 +81,9 @@ export function openDb(file) {
         return id;
       } catch (e) { db.exec('ROLLBACK'); throw e; }
     },
-    board: since => q.board.all(since).map(r => ({ ...r })),
+    board: (since, ids) => q.board.all(since, JSON.stringify(ids)).map(r => ({ ...r })),
     stats: id => ({ ...q.stats.get(id) }),
-    history: () => q.games.all().map(g => ({
+    history: id => q.games.all(id).map(g => ({
       id: g.id, ended: g.ended, rule: g.rule, cards: g.cards, host: g.host, hostName: g.host_name, byHost: !!g.by_host,
       results: q.results.all(g.id).map(r => ({ name: r.name, won: !!r.won, points: r.points }))
     })),
